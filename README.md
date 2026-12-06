@@ -18,11 +18,9 @@ Avatar animado que coloca a Galateia no desktop com movimentos, reações e uma 
 - reação à música tocando no SIREN;
 - execução em processo separado.
 
-## Origem do nome
+## Origem do nome e identidade visual
 
 LOKI vem de Loki, figura da mitologia nórdica conhecida pela astúcia, metamorfose e mudança de forma. Nas histórias, Loki assume diferentes aparências e espécies para se adaptar a cada situação. Essa característica combina com um projeto que controla como uma personagem aparece, se move e se transforma no desktop.
-
-### Identidade visual
 
 A logo é uma máscara formada por duas faces complementares. A face branca e prateada é lisa e sólida; a face dourada usa curvas e espaços vazios. As duas pertencem ao mesmo objeto, embora assumam formas diferentes.
 
@@ -46,8 +44,6 @@ Sem um canal de comunicação configurado, o LOKI abre em modo de demonstração
 
 As configurações e a posição ficam em `data/mascot_config.json` e `data/mascot_posicao.json`.
 
-O log fica em `%LOCALAPPDATA%\Ecossistema\LOKI\Logs\`, um arquivo por dia (`AAAA-MM-DD.log`), guardado por 30 dias.
-
 ## Testes
 
 ```powershell
@@ -62,6 +58,10 @@ Um argumento filtra pelo nome do arquivo (`rodar_testes.py menu_sao`). Cada `tes
 
 O modo de demonstração permite revisar a parte visual sem iniciar a GAIA.
 
+## Logs
+
+O log fica em `%LOCALAPPDATA%\Ecossistema\LOKI\Logs\`, um arquivo por dia (`AAAA-MM-DD.log`), guardado por 30 dias.
+
 ## Documentação
 
 - [Arquitetura](docs/ARQUITETURA.md)
@@ -69,6 +69,7 @@ O modo de demonstração permite revisar a parte visual sem iniciar a GAIA.
 - [Pendências](docs/TODO.md)
 - [Histórico de versões](CHANGELOG.md)
 - [Funcionalidades](docs/FUNCIONALIDADES.md)
+- [Padrão dos projetos do ecossistema](../Project-GAIA/docs/PADRAO_PROJETOS.md)
 
 ## Situação atual
 
