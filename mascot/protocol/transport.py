@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import json
 
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, QTimer, Signal
 
 from core.mascot_events import TAMANHO_MAXIMO_MENSAGEM_BYTES, validar_envelope
 
@@ -39,6 +39,12 @@ class LeitorDeMensagens(QObject):
         self._socket = socket
         self._buffer = b""
         socket.readyRead.connect(self._ao_receber_dados)
+        # O handshake pode chegar antes deste leitor existir (o cliente escreve logo
+        # ao conectar): esses bytes já estão no socket e não geram outro readyRead,
+        # então a conexão ficava parada sem autenticar. O singleShot(0) lê depois que
+        # quem criou o leitor ligou o mensagem_recebida.
+        if socket.bytesAvailable():
+            QTimer.singleShot(0, self._ao_receber_dados)
 
     def _ao_receber_dados(self) -> None:
         self._buffer += bytes(self._socket.readAll())
