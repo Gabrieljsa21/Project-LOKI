@@ -16,6 +16,12 @@ Versionamento: [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-07
+
+### Corrigido
+
+- **Handshake perdido na conexão com a GAIA:** o `LeitorDeMensagens` (`mascot/protocol/transport.py`) só lia os bytes que chegavam depois de ele existir. A GAIA escreve o handshake logo ao conectar, e quando ele chegava antes do leitor ficava parado no socket, sem novo `readyRead`: a conexão nunca autenticava e o watchdog de órfão podia encerrar o Mascot. Agora o leitor lê o que já estava no socket. Achado pelo `testar_mascot_protocolo` da GAIA, que falhava 1 vez em 8 e passou 10 em 10 com a correção (a cópia da GAIA, `core/mascot_transport.py`, levou a mesma mudança na 0.185.0).
+
 ## [0.4.0] - 2026-11-26
 
 ### Alterado
