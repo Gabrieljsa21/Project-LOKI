@@ -16,6 +16,18 @@ Versionamento: [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-18
+
+### Corrigido
+
+- **Teste em processo de verdade usava a porta e o log da sessão real:** em modo de teste (`QT_QPA_PLATFORM=offscreen`), o LOKI abria a porta UDP 8771 do SIREN e gravava no log do ecossistema. O `testar_mascot_protocolo` da GAIA e a suíte daqui disputavam a porta com o LOKI real (29 avisos `WinError 10048` no log desde 2026-12-07; quem perde fica sem ouvir o SIREN) e misturavam travadas de teste com as da sessão. Agora o processo em teste deixa a porta livre e loga só no stderr (`process_main.em_teste`, `configurar_log`). Teste novo: `testes/testar_modo_teste.py`.
+- **Contrato com a GAIA desatualizado:** `core/mascot_events.py` não tinha o `turn_id` opcional que a GAIA 0.183.0 pôs em `state_changed` e `assistant_message`; o `testar_contrato_gaia.py` falhava. Cópia atualizada (o LOKI ignora o campo).
+- **Teste de contrato pulado em worktree:** ele procurava a GAIA ao lado da pasta do repositório, que numa worktree é `worktrees/`, e passava sem comparar nada; por isso a divergência acima chegou à `main`. Agora procura ao lado do checkout principal.
+
+### Alterado
+
+- `mascot/registro.py` virou a cópia marcada do componente `log` v2 da GAIA: linha de `print` com erro ou aviso sobe para ERROR ou WARNING, e o `httpx2` fica silenciado.
+
 ## [0.4.1] - 2026-12-07
 
 ### Corrigido

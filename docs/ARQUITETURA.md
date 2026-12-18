@@ -175,7 +175,11 @@ venvs/interpretadores diferentes.
 
 Em teste automatizado (`QT_QPA_PLATFORM=offscreen`) o runtime ignora os
 dados reais do usuário: `CAMINHO_POSICAO` vira `None` (posição nunca lida
-nem gravada) e `config.valor_bubble` devolve o padrão de fábrica. Os
+nem gravada) e `config.valor_bubble` devolve o padrão de fábrica. Também
+não abre a porta 8771 do SIREN nem grava no log do ecossistema
+(`process_main.em_teste`, `configurar_log`): o `testar_mascot_protocolo` da
+GAIA sobe este processo de verdade, e sem isso disputava a porta com o LOKI
+real e enchia o log dele de travadas de teste. Os
 valores do Bubble Mode (`bubble_timeout_segundos`, `bubble_largura_texto`)
 têm limites em `config.LIMITES_BUBBLE`, fonte única para o modal e para
 quem lê.

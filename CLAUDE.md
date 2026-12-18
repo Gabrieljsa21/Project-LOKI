@@ -24,8 +24,8 @@ Versão em `pyproject.toml` e `uv.lock` (`uv lock` depois do bump).
 Cada `testes/testar_*.py` é um script independente que imprime `PASS:`/`FAIL:`
 e sai com código 1 em falha. Com `QT_QPA_PLATFORM=offscreen` o código de
 runtime ignora os dados reais do usuário: não lê nem grava
-`data/mascot_posicao.json`, usa os padrões de fábrica do Bubble Mode e não
-registra atalho global. Um teste que precise gravar outro arquivo de `data/`
+`data/mascot_posicao.json`, usa os padrões de fábrica do Bubble Mode, não
+registra atalho global, não abre a porta 8771 do SIREN e loga só no stderr. Um teste que precise gravar outro arquivo de `data/`
 faz cópia e restaura no fim.
 
 Espere por condição (`bombear_ate`), não por tempo fixo: as animações andam

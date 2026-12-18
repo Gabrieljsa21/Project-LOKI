@@ -46,7 +46,8 @@ def evento_heartbeat(**campos) -> dict:
     return {"type": "heartbeat", **campos}
 
 
-def evento_state_changed(state: str, source: str = "gaia", emotion: str | None = None) -> dict:
+def evento_state_changed(state: str, source: str = "gaia", emotion: str | None = None,
+                         turn_id: str | None = None) -> dict:
     """`emotion` (opcional, 2026-09-01) - vai OMITIDO do dict quando `None`,
     pra chamadas antigas (sem emoção) continuarem produzindo o MESMO dict
     de sempre, byte a byte (compatibilidade com quem já consome este
@@ -55,12 +56,16 @@ def evento_state_changed(state: str, source: str = "gaia", emotion: str | None =
     halo; redesenhado em 2026-09-02 pro halo refletir MODO DE VOZ em vez
     disso (ver `evento_voice_mode_changed`/`mascot/halo.py`, Project LOKI) -
     o campo continua sendo enviado (`core/agent/turno.py` ainda popula),
-    mas o Mascot não consome mais `emotion` de `state_changed` hoje."""
+    mas o Mascot não consome mais `emotion` de `state_changed` hoje.
+    `turn_id` (0.183.0, opcional e omitido quando None, mesma regra): o turno
+    da GAIA dono deste estado, o mesmo da voz que toca junto."""
     if state not in ESTADOS_SEMANTICOS_VALIDOS:
         raise EventoInvalido(f"estado semântico desconhecido: {state}")
     evento = {"type": "state_changed", "state": state, "source": source}
     if emotion is not None:
         evento["emotion"] = emotion
+    if turn_id is not None:
+        evento["turn_id"] = turn_id
     return evento
 
 
@@ -156,11 +161,16 @@ def evento_user_message(id: str, text: str, channel: str = "voz") -> dict:
     return {"type": "user_message", "id": id, "text": text, "channel": channel}
 
 
-def evento_assistant_message(id: str, text: str, emotion: str = "neutro", final: bool = True) -> dict:
+def evento_assistant_message(id: str, text: str, emotion: str = "neutro", final: bool = True,
+                             turn_id: str | None = None) -> dict:
     """GAIA -> Mascot - resposta de um `chat_submitted` (mesmo `id`) pro
     CompanionPanel exibir. `emotion` vem de `humor_persistido.obter_humor_atual()`
-    (ver `core/agent/turno.py`), texto puro (sem parse de Markdown no MVP)."""
-    return {"type": "assistant_message", "id": id, "text": text, "emotion": emotion, "final": final}
+    (ver `core/agent/turno.py`), texto puro (sem parse de Markdown no MVP).
+    `turn_id` (0.183.0, omitido quando None): o turno que gerou a resposta."""
+    evento = {"type": "assistant_message", "id": id, "text": text, "emotion": emotion, "final": final}
+    if turn_id is not None:
+        evento["turn_id"] = turn_id
+    return evento
 
 
 def validar_envelope(mensagem: object) -> str:

@@ -4,14 +4,34 @@
 Compara o CÓDIGO (árvore sintática sem docstrings; comentários já não entram
 na árvore) de `core/mascot_events.py` e `mascot/protocol/transport.py` com os
 arquivos correspondentes da GAIA. Sem o checkout da GAIA ao lado
-(`PROJETO_GAIA_DIR` ou a pasta irmã padrão), o teste é pulado."""
+(`PROJETO_GAIA_DIR` ou a pasta irmã do checkout principal), o teste é pulado."""
 import ast
 import os
 import sys
+import subprocess
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
-GAIA = Path(os.environ.get("PROJETO_GAIA_DIR", RAIZ.parent / "Project-GAIA"))
+
+
+def pasta_gaia() -> Path:
+    """`PROJETO_GAIA_DIR`, ou a pasta irmã do checkout principal do LOKI.
+    Numa worktree a irmã é a pasta `worktrees`, e o teste era pulado em
+    silêncio justo onde o portão do merge roda (0.4.2)."""
+    if os.environ.get("PROJETO_GAIA_DIR"):
+        return Path(os.environ["PROJETO_GAIA_DIR"])
+    try:
+        comum = subprocess.run(
+            ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            cwd=RAIZ, capture_output=True, text=True, check=True,
+        ).stdout.strip()
+        principal = Path(comum).parent
+    except (OSError, subprocess.CalledProcessError):
+        principal = RAIZ
+    return principal.parent / "Project-GAIA"
+
+
+GAIA = pasta_gaia()
 
 PARES = (
     (RAIZ / "core" / "mascot_events.py", GAIA / "core" / "mascot_events.py"),
