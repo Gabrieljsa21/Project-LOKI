@@ -122,7 +122,10 @@ class MascotApp:
         from mascot.playback_events import ReceptorPlayback
         self.playback_receiver = ReceptorPlayback()
         self.playback_receiver.evento_recebido.connect(self._ao_evento_siren)
-        self.playback_receiver.iniciar()
+        if not em_teste():
+            # Em teste a porta 8771 fica livre: um processo de teste que a
+            # pegasse primeiro deixaria o LOKI de verdade sem ouvir o SIREN.
+            self.playback_receiver.iniciar()
 
         self.repositorio = AssetRepository(orcamento_mb=self.config_mascot["memoria_orcamento_mb"])
         self.controller = AnimationController(repositorio=self.repositorio)
@@ -540,11 +543,29 @@ class MascotApp:
         return True
 
 
+def em_teste() -> bool:
+    """Teste automatizado (`QT_QPA_PLATFORM=offscreen`): a suíte do LOKI e o
+    `testar_mascot_protocolo` da GAIA, que sobe este processo de verdade."""
+    return os.environ.get("QT_QPA_PLATFORM") == "offscreen"
+
+
+def configurar_log() -> None:
+    """Log no padrão do ecossistema (0.4.0): %LOCALAPPDATA%\\Ecossistema\\LOKI\\Logs,
+    um arquivo por dia, 30 dias; print, stderr e exceções também vão para lá.
+    Em teste vai só para o stderr, para não misturar as travadas e os avisos
+    do teste com os da sessão real (0.4.2)."""
+    from mascot import registro
+    if em_teste():
+        logging.raiseExceptions = False
+        logging.basicConfig(level=logging.INFO, format=registro.FORMATO, force=True)
+        return
+    registro.configurar("LOKI")
+
+
 def main() -> int:
     # Log no padrão do ecossistema (0.4.0): %LOCALAPPDATA%\Ecossistema\LOKI\Logs,
     # um arquivo por dia, 30 dias; print, stderr e exceções também vão para lá.
-    from mascot import registro
-    registro.configurar("LOKI")
+    configurar_log()
     logging.getLogger("mascot.process_main").info("Mascot iniciando (PID %d)", os.getpid())
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)  # a bandeja continua viva com a janela oculta

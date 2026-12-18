@@ -20,7 +20,7 @@ wheels = [
 
 [[package]]
 name = "loki"
-version = "0.4.1"
+version = "0.4.2"
 source = { editable = "." }
 dependencies = [
     { name = "keyboard" },
