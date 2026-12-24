@@ -16,6 +16,25 @@ Versionamento: [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-24
+
+### Adicionado
+
+- **Fechar um balão da conversa sozinho:** com o mouse em cima aparece um "×" no canto; o clique fecha só aquele balão, os outros descem para o lugar dele e a mensagem continua no histórico.
+
+### Alterado
+
+- **Histórico da conversa com teto:** ficam em memória as últimas 200 mensagens, e a imagem anexada é guardada já reduzida à miniatura (um print de 1920×1080 passa de cerca de 8 MB para 0,2 MB). Antes crescia sem limite durante a sessão.
+
+### Corrigido
+
+- **Mensagens repetidas com o histórico aberto:** quando a Gala começava a ouvir ou pensar com o histórico ligado, a pilha normal reaparecia por cima dele, com as últimas mensagens em dobro. O indicador agora entra abaixo da última mensagem do histórico.
+- **Balões presos na tela:** se o indicador "Te ouvindo" ou "pensando" terminava sem mensagem nova, o tempo de inatividade não voltava a contar e os balões ficavam até a próxima mensagem.
+
+### Documentação
+
+- `docs/TODO.md` sem a Fase 8: o VTube Studio saiu da GAIA na 0.223.0 e o LOKI é o único avatar.
+
 ## [0.5.0] - 2026-12-24
 
 ### Alterado

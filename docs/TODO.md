@@ -35,12 +35,12 @@ clara do que o idle sentado.
 **Status**: as 3 barras oscilam por tempo, não por volume. Depende de um
 canal de nível de áudio da GAIA para o Mascot, que ainda não existe.
 
-### Fechar ou arrastar um bubble sozinho
+### Arrastar um bubble sozinho
 
 **Prioridade**: Baixa
 **Complexidade**: Média
-**Status**: hoje só a pilha inteira some (inatividade, fim da conversa ou
-arraste da personagem).
+**Status**: fechar um só já existe (0.6.0). Falta decidir o que acontece com
+o bubble arrastado quando chega mensagem nova ou o tempo de inatividade acaba.
 
 ### Streaming real de texto
 
@@ -57,14 +57,6 @@ criar um por pedaço.
 **Status**: `IndicadorVoz` e `Bubble` são widgets diferentes; a troca é um
 fade no lugar. A solução de verdade é uma classe única com dois modos.
 
-### Histórico só em memória
-
-**Prioridade**: Baixa
-**Complexidade**: Média
-**Status**: `BubbleStack._historico_dados` some ao reiniciar o Mascot e cresce
-sem limite durante a sessão (pesa só com muitas imagens anexadas). O
-histórico durável vive na GAIA.
-
 ## Roadmap de comportamentos
 
 ### Fase 6: Cursor Swing e Cursor Hunt
@@ -79,13 +71,6 @@ histórico durável vive na GAIA.
 **Complexidade**: Alta
 **Status**: opcional, hook de mouse por até 3 s, sempre liberado por
 clique/Esc/arraste/watchdog.
-
-### Fase 8: cutover do Live2D/VTube Studio
-
-**Prioridade**: Baixa
-**Complexidade**: Média
-**Status**: não decidido; os dois avatares convivem. Envolve remover
-`features/avatar_overlay/` da GAIA e as dependências que só ele usa.
 
 ## Manutenção
 

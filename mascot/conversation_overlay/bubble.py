@@ -70,6 +70,8 @@ ALTURA_RODAPE = 20  # linha única pro timestamp (sempre) + "Ver completo ›" (
 ALTURA_MAXIMA_MINIATURA = 160  # teto da miniatura de uma imagem anexada (2026-09-07, Ctrl+V/anexo) - nunca deixa o bubble virar uma imagem em tela cheia
 LARGURA_MINIMA_MINIATURA = 200  # largura mínima de uma miniatura SEM legenda (texto vazio) - senão ela ficaria do tamanho de um ícone perdido
 GAP_MINIATURA_TEXTO = 8  # respiro entre a miniatura e o texto (só quando os dois existem no mesmo bubble)
+TAMANHO_FECHAR = 18  # diâmetro do "×" que aparece com o mouse em cima do balão
+MARGEM_FECHAR = 3  # distância do "×" até as bordas do balão; a área clicável vai até o canto
 _CAMINHO_AVATAR = Path(__file__).resolve().parents[2] / "assets" / "avatar_galateia_chat.png"
 DURACAO_ANIM_MS = 220  # doc, seção 12: "algo na faixa de 150 a 300ms já deve bastar"
 PASSO_MS = 16
@@ -101,6 +103,21 @@ def _avatar_pixmap() -> QPixmap | None:
             if not pix.isNull() else QPixmap()  # QPixmap() nula marca "já tentei, não existe" - não tenta de novo a cada bubble
         )
     return _avatar_cache if not _avatar_cache.isNull() else None
+
+
+def reduzir_para_miniatura(imagem: QPixmap | None) -> QPixmap | None:
+    """Encolhe a imagem até o maior tamanho que um `Bubble` consegue mostrar
+    (nunca amplia) - é essa cópia que o histórico guarda: um print de tela
+    inteira ocupa ~8 MB em memória, a miniatura menos de 0,3 MB."""
+    if imagem is None or imagem.isNull():
+        return None
+    largura_maxima = LARGURA_PADRAO - LARGURA_AVATAR_AREA - 2 * PADDING_H
+    if imagem.width() <= largura_maxima and imagem.height() <= ALTURA_MAXIMA_MINIATURA:
+        return imagem
+    return imagem.scaled(
+        largura_maxima, ALTURA_MAXIMA_MINIATURA,
+        Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation,
+    )
 
 
 def _truncar_para_altura(fm: QFontMetrics, texto: str, largura_disponivel: int, altura_maxima: int) -> "tuple[str, bool]":
@@ -390,6 +407,7 @@ class Bubble(_BolhaBase):
     (`ALTURA_RODAPE`)."""
 
     expandir_solicitado = Signal()
+    fechar_solicitado = Signal()  # clique no "×" (só existe com `fechavel=True`)
 
     _CORES = {
         "gaia": (estilo.FUNDO_1, 0.90, estilo.CRISTAL, 0.55),
@@ -404,6 +422,7 @@ class Bubble(_BolhaBase):
     def __init__(
         self, remetente: str, texto: str, parent=None, imagem: QPixmap | None = None,
         embutido: bool = False, largura_maxima: int | None = None, sem_truncamento: bool = False,
+        fechavel: bool = False,
     ):
         """`embutido`/`largura_maxima`/`sem_truncamento` (2026-09-07) -
         parâmetros INDEPENDENTES, cada um com seu próprio motivo:
@@ -424,13 +443,20 @@ class Bubble(_BolhaBase):
           de texto que a pilha normal tem). `embutido=True` TAMBÉM
           desativa o truncamento (o destino de "Ver completo" nunca
           precisaria truncar de novo), então o truncamento real é
-          `not (embutido or sem_truncamento)`."""
+          `not (embutido or sem_truncamento)`.
+        - `fechavel=True`: mostra um "×" no canto do balão enquanto o mouse
+          está em cima e emite `fechar_solicitado` no clique (pilha normal;
+          no modo histórico as mensagens são permanentes)."""
         cor_fundo, alpha_fundo, cor_borda, alpha_borda = self._CORES.get(remetente, self._CORES["sistema"])
         super().__init__(cor_fundo, alpha_fundo, cor_borda, alpha_borda, parent, janela_topo=not embutido)
         self.remetente = remetente
         self.texto_completo = texto
         self.alinhamento = self._ALINHAMENTO.get(remetente, "centro")
         self._tem_avatar = remetente in self._REMETENTES_COM_AVATAR
+        self._fechavel = fechavel
+        self._mouse_em_cima = False
+        self._mouse_no_fechar = False
+        self.setMouseTracking(fechavel)
         if self._tem_avatar:
             # Glow derivado da PRÓPRIA cor da borda (nunca mais um azul
             # fixo hardcoded) - `"erro"` ganha um halo vermelho coerente
@@ -512,7 +538,42 @@ class Bubble(_BolhaBase):
     def sizeHint(self):  # noqa: N802 - nome exigido pelo Qt
         return self.size()
 
+    def _area_fechar(self) -> QRectF:
+        """Área clicável do "×": o quadrado do canto superior direito do
+        balão, maior que o círculo desenhado."""
+        lado = TAMANHO_FECHAR + 2 * MARGEM_FECHAR
+        return QRectF(self._x_bubble + self._largura_bubble - lado, 0, lado, lado)
+
+    def enterEvent(self, event) -> None:  # noqa: N802 - nome exigido pelo Qt
+        self._mouse_em_cima = True
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:  # noqa: N802 - nome exigido pelo Qt
+        self._mouse_em_cima = False
+        self._definir_mouse_no_fechar(False)
+        self.update()
+        super().leaveEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802 - nome exigido pelo Qt
+        self._definir_mouse_no_fechar(self._fechavel and self._area_fechar().contains(event.position()))
+        super().mouseMoveEvent(event)
+
+    def _definir_mouse_no_fechar(self, valor: bool) -> None:
+        if valor == self._mouse_no_fechar:
+            return
+        self._mouse_no_fechar = valor
+        if valor:
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+        else:
+            self.unsetCursor()
+        self.update()
+
     def mousePressEvent(self, event) -> None:
+        if self._fechavel and event.button() == Qt.MouseButton.LeftButton and self._area_fechar().contains(event.position()):
+            self.fechar_solicitado.emit()
+            event.accept()
+            return
         if self._truncado and event.button() == Qt.MouseButton.LeftButton:
             retangulo_acao = QRectF(self._x_bubble, self.height() - ALTURA_RODAPE, self._largura_bubble, ALTURA_RODAPE)
             if retangulo_acao.contains(event.position()):
@@ -560,6 +621,23 @@ class Bubble(_BolhaBase):
             QRectF(self._x_bubble + PADDING_H, y_rodape, self._largura_bubble - 2 * PADDING_H, ALTURA_RODAPE),
             Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, self._hora_criacao,
         )
+        if self._fechavel and self._mouse_em_cima:
+            self._desenhar_fechar(painter)
+
+    def _desenhar_fechar(self, painter: QPainter) -> None:
+        """"×" num círculo opaco, por cima do texto: não reserva espaço no
+        balão, que ficaria vazio enquanto o mouse está longe."""
+        area = self._area_fechar()
+        circulo = area.adjusted(MARGEM_FECHAR, MARGEM_FECHAR, -MARGEM_FECHAR, -MARGEM_FECHAR)
+        painter.setPen(QPen(self._cor_borda, 1))
+        painter.setBrush(QColor(estilo.CRISTAL if self._mouse_no_fechar else estilo.FUNDO_3))
+        painter.drawEllipse(circulo)
+        caneta = QPen(QColor(estilo.FUNDO_1 if self._mouse_no_fechar else estilo.TEXTO_PRINCIPAL), 1.6)
+        caneta.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(caneta)
+        centro, braco = circulo.center(), TAMANHO_FECHAR * 0.19
+        painter.drawLine(centro + QPointF(-braco, -braco), centro + QPointF(braco, braco))
+        painter.drawLine(centro + QPointF(-braco, braco), centro + QPointF(braco, -braco))
 
     def _desenhar_avatar(self, painter: QPainter) -> None:
         """Retrato/ícone FORA do balão (2026-09-07, referência visual do

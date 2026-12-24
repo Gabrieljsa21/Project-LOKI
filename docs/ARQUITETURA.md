@@ -509,7 +509,7 @@ O bubble da GAIA ganhou um retrato de verdade no cabeçalho da assinatura (`asse
 
 **Revertido no MESMO dia - "Ver completo"/histórico não abre mais o `CompanionPanel` de jeito NENHUM, virou uma VIEW do próprio `BubbleStack`** (o usuário corrigiu o design acima: "vc entendeu errado. Quero remover essa tela separada de historico. Essas mensagens q mando e recebo e apagam a cada 15s, qnd eu clicar em historico elas tem de ficar visiveis e permanentes, permitindo voltar com scroll. E tem de ter um limite de altura tbm"). Confirmado por pergunta direta (`AskUserQuestion`) que a resposta certa era "o painel de histórico é para remover, só faz as bubble ficar visível" - nunca um container/QScrollArea novo, os bubbles CONTINUAM sendo janelas top-level flutuantes de sempre, só que muitos ao mesmo tempo. Mudanças:
 
-- **`bubble_stack.py` ganhou "modo histórico"** - `_historico_dados: list[tuple[remetente, texto, imagem]]` guarda TODA mensagem desde que o `BubbleStack` foi criado, NUNCA trimado (sobrevive a `limpar()`/timeout de inatividade - só é descartado se o `BubbleStack` inteiro morrer). `alternar_historico()` LIGA/DESLIGA: ligado, esconde a pilha normal (≤3, `self._bubbles`) e reconstrói um `Bubble` NOVO por entrada de `_historico_dados` (`sem_truncamento=True` - novo parâmetro em `bubble.Bubble`, independente de `embutido`: mostra o texto INTEIRO sem "Ver completo", mas continua sendo uma janela FLUTUANTE de verdade, não um widget embutido) - empilhados numa "janela" VIRTUAL de altura limitada (`ALTURA_MAXIMA_HISTORICO = 500`, clampada contra a altura real da região que `positioning.py` já reservou - nunca ultrapassa isso, `positioning.py` continua intocado). Mensagens que chegam com o modo já ligado aparecem nele ao vivo (`_adicionar_bubble_historico`); ao desligar, os bubbles do histórico são descartados e a pilha normal reaparece com o conteúdo ATUALIZADO (`_reposicionar()`, que atualizava por baixo dos panos o tempo todo).
+- **`bubble_stack.py` ganhou "modo histórico"** - `_historico_dados: list[tuple[remetente, texto, imagem]]` guarda as últimas `LIMITE_HISTORICO` (200) mensagens, com a imagem anexada reduzida ao tamanho da miniatura (`bubble.reduzir_para_miniatura`; sobrevive a `limpar()`/timeout de inatividade e some ao reiniciar o Mascot). O teto existe porque ligar o modo cria uma janela por mensagem; o histórico durável vive na GAIA. `alternar_historico()` LIGA/DESLIGA: ligado, esconde a pilha normal (≤3, `self._bubbles`) e reconstrói um `Bubble` NOVO por entrada de `_historico_dados` (`sem_truncamento=True` - novo parâmetro em `bubble.Bubble`, independente de `embutido`: mostra o texto INTEIRO sem "Ver completo", mas continua sendo uma janela FLUTUANTE de verdade, não um widget embutido) - empilhados numa "janela" VIRTUAL de altura limitada (`ALTURA_MAXIMA_HISTORICO = 500`, clampada contra a altura real da região que `positioning.py` já reservou - nunca ultrapassa isso, `positioning.py` continua intocado). Mensagens que chegam com o modo já ligado aparecem nele ao vivo (`_adicionar_bubble_historico`); ao desligar, os bubbles do histórico são descartados e a pilha normal reaparece com o conteúdo ATUALIZADO (`_reposicionar()`, que atualizava por baixo dos panos o tempo todo).
 - **Scroll de verdade sem nenhum container novo** - `_BolhaBase` ganhou `wheelEvent`/o sinal `scroll_solicitado` (emite o delta bruto do Qt); `BubbleStack._ao_scroll_historico` ajusta um offset (`self._offset_scroll_historico`, clampado em `[0, altura_da_pilha_inteira - altura_da_janela]`) e reposiciona - bubbles fora da janela visível ficam `.hide()`n (nunca destruídos, voltam se rolar de volta). Rodinha "pra cima" (delta positivo) revela mensagens mais ANTIGAS, mesma convenção de qualquer chat.
 - **`ConversationController.abrir_historico_completo`** (usado pelo "Ver completo" de um bubble truncado) virou "GARANTE aberto, nunca fecha"; o botão DEDICADO do `InputBar` ganhou `alternar_historico` (liga/desliga de verdade) - os dois convergem em `BubbleStack.alternar_historico`/a property `historico_ativo`. O sinal `expandir_solicitado` do `ConversationController` (que emitia pro `process_main.py` abrir o `CompanionPanel`) foi REMOVIDO - não existe mais nenhum caminho que mostre aquela janela.
 - **`CompanionPanel` removido do runtime** - a correção inicial apenas deixou de chamar `.show()`, mas o `QWidget` oculto continuava sendo construído e ganhava um HWND quando a proteção contra captura chamava `winId()`. Depois de o problema reaparecer ao vivo, as duas responsabilidades não visuais restantes foram extraídas para `conversation_service.py`: um `QObject` que envia pelo bridge e mantém o estado de voz consumido pelo Menu SAO. `MascotApp` não instancia mais `CompanionPanel`; composer, mensagens e histórico continuam exclusivamente no Conversation Overlay/BubbleStack. Um alias de atributo preserva temporariamente o contrato cross-repo antigo, mas aponta para o serviço sem janela.
@@ -523,10 +523,20 @@ O bubble da GAIA ganhou um retrato de verdade no cabeçalho da assinatura (`asse
 (timeout de inatividade, largura máxima, desligar bubbles inteiro) ainda
 não estão no modal de Configurações; a waveform do indicador "ouvindo" é
 decorativa (sem nível de áudio real, não existe esse canal vindo da
-GAIA hoje); um bubble individual não pode ser arrastado/fechado por
-conta própria (só a pilha inteira via inatividade/fim de conversa/
-arraste da GAIA); sem streaming real de texto (o backend não manda
+GAIA hoje); um bubble individual não pode ser arrastado; sem streaming real de texto (o backend não manda
 resposta em pedaços hoje).
+
+**Fechar um bubble sozinho e indicador de voz no histórico (2026-12-24):**
+
+- O "×" (`Bubble(fechavel=True)`, só na pilha normal) é desenhado por cima do
+  texto e apenas com o mouse em cima, sem reservar espaço no balão.
+  `BubbleStack.fechar_bubble` tira o bubble da pilha e reposiciona os outros;
+  `_historico_dados` não muda.
+- Com o histórico ligado, `mostrar_indicador_voz` posiciona o indicador no
+  slot mais baixo de `_reposicionar_historico`. Chamar `_reposicionar` nesse
+  modo reexibe a pilha normal por cima do histórico, no mesmo lugar.
+- O timer de inatividade nunca corre com o indicador na tela e volta a contar
+  quando ele termina, com ou sem mensagem.
 
 ## Gesture Wheel (`mascot/gesture_wheel.py`)
 
