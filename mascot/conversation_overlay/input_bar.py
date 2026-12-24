@@ -432,4 +432,4 @@ class InputBar(_BolhaBase):
         enquanto o histórico estiver aberto, MESMA identidade cristal de
         "ativo/em foco" usada no resto do composer (`_atualizar_borda`)."""
         self._botao_historico.setStyleSheet(_ESTILO_BOTAO_HISTORICO_ATIVO if ativo else _ESTILO_BOTAO_HISTORICO_INATIVO)
-        self._botao_historico.setToolTip("Fechar histórico completo" if ativo else "Ver histórico completo da conversa")
+        self._botao_historico.setToolTip("Fechar histórico" if ativo else "Histórico\nMostra a conversa inteira.")

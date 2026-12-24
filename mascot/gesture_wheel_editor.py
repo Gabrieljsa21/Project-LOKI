@@ -448,7 +448,7 @@ class EditorGestureWheel(QWidget):
 
         marcar = CheckboxQuadrado()
         marcar.setChecked(animation_id in self._selecionadas)
-        marcar.setToolTip("Exibir esta animação na roda")
+        marcar.setToolTip("Mostrar na roda")
         marcar.stateChanged.connect(
             lambda estado, aid=animation_id: self._alternar(aid, bool(estado))
         )
@@ -490,7 +490,7 @@ class EditorGestureWheel(QWidget):
         # remover imagem" - só "×" não deixava a função óbvia de cara).
         remover_imagem = criar_botao("🗑", cor_texto=TEXT_DIM)
         remover_imagem.setFixedSize(30, 28)
-        remover_imagem.setToolTip("Remover imagem (volta pras iniciais automáticas)")
+        remover_imagem.setToolTip("Remover imagem\nVoltam as iniciais automáticas.")
         remover_imagem.setEnabled(animation_id in self._imagens)
         remover_imagem.clicked.connect(lambda _=False, aid=animation_id: self._limpar_imagem(aid))
         lay.addWidget(remover_imagem)
