@@ -16,6 +16,11 @@ Versionamento: [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-24
+
+### Alterado
+- **Dicas no balão do ecossistema** (componente `dica-qt`, da GAIA): título em dourado, texto que quebra em até 360 px e seta apontando para o botão, no lugar da tarja numa linha só. Pedido do usuário: "2 com 4 e 5" e "Eu queria o titulo do modelo 4 em todas tbm". Os textos da roda de animações e do histórico foram encurtados.
+
 ## [0.4.2] - 2026-12-18
 
 ### Corrigido

@@ -297,7 +297,7 @@ class DesktopOverlay(AnimationCanvas):
         if screen:
             area = screen.availableGeometry()
             self.move(area.right() - self.width() - 24, area.bottom() - self.height() - 8)
-        self.setToolTip("Arraste para mover • Espaço: pausar • R: reiniciar • Esc: fechar")
+        self.setToolTip("Atalhos\n- Arrastar: mover\n- Espaço: pausar\n- R: reiniciar\n- Esc: fechar")
 
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton:

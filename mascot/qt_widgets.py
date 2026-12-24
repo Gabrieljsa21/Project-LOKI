@@ -24,6 +24,8 @@ from PySide6.QtWidgets import (
     QStyledItemDelegate, QStyle, QTabWidget,
 )
 
+from mascot import dica
+
 BG_COLOR = "#0d0d0f"
 SURFACE_COLOR = "#1a1a1d"
 HIGHLIGHT_COLOR = "#28282c"
@@ -726,6 +728,7 @@ def aplicar_estilo_global(app):
     do QSS de cor/seleção) e estiliza `QScrollBar`/`QMenu` globalmente -
     inclui o `QMenu` do "Ações" (`animacao_menu.py`) e da bandeja."""
     app.setStyle("Fusion")
+    dica.instalar()
     app.setStyleSheet(f"""
         QScrollBar:vertical {{
             background: transparent;
