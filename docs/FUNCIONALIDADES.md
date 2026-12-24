@@ -63,8 +63,10 @@ botões que expandem ao passar o mouse:
   imagem por Ctrl+V ou pelo botão de anexo, e tem seletor de emoji.
 - Respostas aparecem como bubbles ao redor da personagem, com as 3 últimas
   visíveis. Somem depois de um tempo sem atividade (15 s por padrão).
-- O botão de histórico mantém todas as mensagens da sessão visíveis, com
-  rolagem pela rodinha.
+- Com o mouse em cima de um bubble aparece um "×" no canto, que fecha só ele.
+  A mensagem continua no histórico.
+- O botão de histórico mantém visíveis as últimas 200 mensagens da sessão,
+  com rolagem pela rodinha.
 - Indicadores "Te ouvindo" e "pensando" acompanham o estado de voz da GAIA.
 - Sem a GAIA rodando (modo demonstração), a conversa não tem para onde enviar
   e mostra um bubble de erro.

@@ -31,7 +31,7 @@ from mascot.conversation_overlay import estilo as estilo_module
 from mascot.conversation_overlay import input_bar as input_bar_module
 from mascot.conversation_overlay import positioning
 from mascot.conversation_overlay.bubble import Bubble, IndicadorVoz
-from mascot.conversation_overlay.bubble_stack import MAXIMO_BUBBLES_VISIVEIS, BubbleStack
+from mascot.conversation_overlay.bubble_stack import LIMITE_HISTORICO, MAXIMO_BUBBLES_VISIVEIS, BubbleStack
 from mascot.conversation_overlay.conversation_controller import ConversationController
 from mascot.safety import SafetyController
 from mascot.window import MascotWindow
@@ -383,6 +383,81 @@ checar(
     "_historico_dados sobrevive a limpar() (2026-09-07: 'permanentes' - continua disponível se abrir a conversa de novo)",
     len(pilha_hist._historico_dados) == TOTAL_MENSAGENS_TESTE_HISTORICO + 1,
 )
+
+# ----------------------------------------------------------------------
+# Indicador de voz com o histórico aberto: entra no slot mais baixo e não
+# reexibe a pilha normal por cima (o `_reposicionar` antigo reexibia).
+from PySide6.QtCore import QEvent, QPoint  # noqa: E402
+from PySide6.QtGui import QPixmap  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+
+pilha_voz = BubbleStack(janela2)
+pilha_voz.definir_layout("vertical", regiao_acima_teste, regiao_acima_teste.bottom() + 1)
+for indice in range(4):
+    pilha_voz.adicionar_mensagem("usuario" if indice % 2 == 0 else "gaia", f"voz {indice}")
+pilha_voz.alternar_historico()
+pilha_voz.mostrar_indicador_voz("processando")
+checar("indicador com histórico aberto NÃO reexibe a pilha normal", all(b.isHidden() for b in pilha_voz._bubbles))
+checar(
+    "indicador aparece ABAIXO da última mensagem do histórico, sem cobrir",
+    pilha_voz._indicador_voz.isVisible()
+    and pilha_voz._bubbles_historico[-1].y() + pilha_voz._bubbles_historico[-1].height() <= pilha_voz._indicador_voz.y(),
+)
+y_com_indicador = pilha_voz._bubbles_historico[-1].y()
+pilha_voz.encerrar_indicador_voz()
+checar("sem indicador, o histórico desce para o lugar dele", pilha_voz._bubbles_historico[-1].y() > y_com_indicador)
+pilha_voz.mostrar_indicador_voz("ouvindo")
+pilha_voz.alternar_historico()
+checar("fechar o histórico com indicador ativo não liga o timer de inatividade", not pilha_voz._timer_inatividade.isActive())
+pilha_voz.encerrar_indicador_voz()
+checar("indicador encerrado sem mensagem religa o timer de inatividade", pilha_voz._timer_inatividade.isActive())
+pilha_voz.limpar(imediato=True)
+
+# Fechar um bubble sozinho pelo "×" (eventos de mouse de verdade).
+for texto in ("um", "dois", "três"):
+    pilha_voz.adicionar_mensagem("gaia", texto)
+bombear(0.3)
+primeiro, meio, ultimo = pilha_voz._bubbles
+total_historico = len(pilha_voz._historico_dados)
+ponto_fechar = meio._area_fechar().center().toPoint()
+app.sendEvent(meio, QEvent(QEvent.Type.Leave))
+QTest.mouseMove(meio, ponto_fechar)
+checar("mouse sobre o '×' destaca o botão e troca o cursor", meio._mouse_no_fechar and meio.cursor().shape() == Qt.CursorShape.PointingHandCursor)
+QTest.mouseClick(meio, Qt.MouseButton.LeftButton, pos=QPoint(meio._x_bubble + 20, 20))
+checar("clicar no texto NÃO fecha o bubble", meio in pilha_voz._bubbles)
+y_primeiro, y_ultimo = primeiro.y(), ultimo.y()
+QTest.mouseClick(meio, Qt.MouseButton.LeftButton, pos=ponto_fechar)
+QTest.mouseClick(meio, Qt.MouseButton.LeftButton, pos=ponto_fechar)
+checar("o '×' fecha só aquele bubble (2º clique durante o fade é ignorado)", pilha_voz._bubbles == [primeiro, ultimo])
+bombear(0.3)
+checar("o bubble de cima desce e o de baixo não se mexe", primeiro.y() > y_primeiro and ultimo.y() == y_ultimo)
+checar("mensagem fechada continua no histórico", len(pilha_voz._historico_dados) == total_historico)
+pilha_voz.fechar_bubble(primeiro)
+pilha_voz.fechar_bubble(ultimo)
+checar("fechar todos deixa a pilha vazia", pilha_voz.esta_vazia)
+
+# Teto do histórico em memória, com a imagem reduzida a miniatura.
+print_de_tela = QPixmap(1920, 1080)
+print_de_tela.fill(Qt.GlobalColor.red)
+pilha_voz.adicionar_mensagem("usuario", "olha", imagem=print_de_tela)
+guardada = pilha_voz._historico_dados[-1][2]
+checar(
+    "histórico guarda a miniatura, não o print inteiro",
+    guardada.height() <= bubble_module.ALTURA_MAXIMA_MINIATURA and guardada.width() < bubble_module.LARGURA_PADRAO,
+    (guardada.width(), guardada.height()),
+)
+checar("imagem pequena não é ampliada no histórico", bubble_module.reduzir_para_miniatura(QPixmap(32, 32)).width() == 32)
+pilha_voz.alternar_historico()
+checar("bubble do histórico não tem '×'", not any(b._fechavel for b in pilha_voz._bubbles_historico))
+for indice in range(LIMITE_HISTORICO + 5):
+    pilha_voz.adicionar_mensagem("gaia", f"teto {indice}")
+checar(
+    f"histórico para em {LIMITE_HISTORICO} mensagens, nos dados e nas janelas abertas, com a mais nova no fim",
+    len(pilha_voz._historico_dados) == LIMITE_HISTORICO == len(pilha_voz._bubbles_historico)
+    and pilha_voz._bubbles_historico[-1].texto_completo == f"teto {LIMITE_HISTORICO + 4}",
+    (len(pilha_voz._historico_dados), len(pilha_voz._bubbles_historico)),
+)
+pilha_voz.limpar(imediato=True)
 
 controller2.parar()
 

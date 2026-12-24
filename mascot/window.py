@@ -8,8 +8,7 @@ ciclo de vida da animação ficam inteiramente no controller (seção 7.2:
 Posição persistida por quantidade de monitores, mesmo padrão já validado
 em `features/avatar_overlay/vtuber_overlay.py` (`_carregar_posicao_salva`/
 `_salvar_posicao_atual`) - arquivo próprio (`data/mascot_posicao.json`)
-pra não colidir com o overlay antigo enquanto os dois convivem (plano,
-seção 1.7: Live2D continua como rollback até o cutover da Fase 8).
+deste repositório (o overlay de onde o padrão veio saiu na GAIA 0.223.0).
 """
 from __future__ import annotations
 

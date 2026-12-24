@@ -19,8 +19,8 @@ o usuário corrigiu: "vc entendeu errado... quero remover essa tela
 separada de histórico... qnd eu clicar em histórico elas [as mensagens]
 tem de ficar visiveis e permanentes, permitindo voltar com scroll"). Não
 existe painel/janela nova nenhuma - `self._historico_dados` guarda
-`(remetente, texto, imagem)` de TODA mensagem desde que este `BubbleStack`
-foi criado (nunca trimado, sobrevive a `limpar()`/timeout de
+`(remetente, texto, imagem)` das últimas `LIMITE_HISTORICO` mensagens,
+com a imagem já reduzida a miniatura (sobrevive a `limpar()`/timeout de
 inatividade - só é descartado se o `BubbleStack` inteiro for destruído).
 `alternar_historico()` LIGA/DESLIGA: ligado, reconstrói um `Bubble` NOVO
 (`sem_truncamento=True` - mostra o texto INTEIRO, nunca "Ver completo"
@@ -34,16 +34,21 @@ fica suspenso enquanto o histórico está aberto (as mensagens não são
 from __future__ import annotations
 
 import logging
+from collections import deque
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from mascot import config
 from mascot.conversation_overlay import positioning
-from mascot.conversation_overlay.bubble import LARGURA_PADRAO, Bubble, IndicadorVoz
+from mascot.conversation_overlay.bubble import LARGURA_PADRAO, Bubble, IndicadorVoz, reduzir_para_miniatura
 
 logger = logging.getLogger(__name__)
 
 MAXIMO_BUBBLES_VISIVEIS = 3
+# Teto do histórico em memória: abrir o modo histórico cria uma janela por
+# mensagem, então ele não pode crescer com a sessão. O histórico durável
+# vive na GAIA.
+LIMITE_HISTORICO = 200
 # Espaçamento (polimento 2026-09-06, doc: "não deixar os bubbles
 # parecerem linhas de uma tabela... criar pequenos grupos
 # conversacionais") - MESMO autor consecutivo fica mais perto (grupo);
@@ -119,12 +124,12 @@ class BubbleStack(QObject):
         self._timer_inatividade.timeout.connect(self.esconder_por_inatividade)
 
         # Modo histórico (2026-09-07, ver docstring do módulo) -
-        # `_historico_dados` NUNCA é trimado (sobrevive a `limpar()`/
-        # timeout), `_bubbles_historico` são bubbles FLUTUANTES novos
+        # `_historico_dados` guarda as últimas `LIMITE_HISTORICO` (sobrevive
+        # a `limpar()`/timeout), `_bubbles_historico` são bubbles FLUTUANTES novos
         # (`sem_truncamento=True`) construídos só quando o modo está
         # ligado, descartados ao desligar (mais barato que manter
         # centenas de janelas top-level vivas o tempo todo).
-        self._historico_dados: list[tuple[str, str, object]] = []
+        self._historico_dados: deque[tuple[str, str, object]] = deque(maxlen=LIMITE_HISTORICO)
         self._historico_ativo = False
         self._bubbles_historico: list[Bubble] = []
         self._offset_scroll_historico = 0
@@ -168,12 +173,14 @@ class BubbleStack(QObject):
         # SEM o deslizamento padrão (só fade "no lugar"), ver `Bubble.
         # entrar`/`_reposicionar` abaixo. `imagem` (2026-09-07, Ctrl+V/anexo
         # no composer) - `QPixmap` opcional, ver `bubble.Bubble`.
-        self._historico_dados.append((remetente, texto, imagem))  # 2026-09-07 - NUNCA trimado, ver docstring do módulo
+        imagem = reduzir_para_miniatura(imagem)
+        self._historico_dados.append((remetente, texto, imagem))
 
         veio_de_indicador = self._indicador_voz is not None
         self._encerrar_indicador_voz()
-        bubble = Bubble(remetente, texto, imagem=imagem)
+        bubble = Bubble(remetente, texto, imagem=imagem, fechavel=True)
         bubble.expandir_solicitado.connect(lambda: self.expandir_solicitado.emit(bubble.texto_completo))
+        bubble.fechar_solicitado.connect(lambda: self.fechar_bubble(bubble))
         self._bubbles.append(bubble)
         if len(self._bubbles) > MAXIMO_BUBBLES_VISIVEIS:
             mais_antiga = self._bubbles.pop(0)
@@ -192,6 +199,17 @@ class BubbleStack(QObject):
             self._reposicionar(deslizar_novo=not veio_de_indicador)
             self._reiniciar_timeout_inatividade()
 
+    def fechar_bubble(self, bubble: Bubble) -> None:
+        """"×" de um bubble da pilha normal: só ele some, os outros descem
+        para o lugar dele. A mensagem continua no histórico."""
+        if bubble not in self._bubbles:  # já está saindo (2º clique durante o fade)
+            return
+        self._bubbles.remove(bubble)
+        bubble.concluiu_saida.connect(self._ao_bubble_removida)
+        bubble.sair()
+        self._reposicionar()
+        self._reiniciar_timeout_inatividade()
+
     # ------------------------------------------------------------------
     # Modo histórico (2026-09-07, ver docstring do módulo)
     def alternar_historico(self) -> None:
@@ -207,8 +225,6 @@ class BubbleStack(QObject):
         self._timer_inatividade.stop()  # "permanentes" enquanto o histórico estiver aberto - nunca some por inatividade nesse modo
         for bubble in self._bubbles:
             bubble.hide()
-        if self._indicador_voz is not None:
-            self._indicador_voz.hide()
         self._bubbles_historico = []
         for remetente, texto, imagem in self._historico_dados:
             bubble = Bubble(remetente, texto, imagem=imagem, sem_truncamento=True)
@@ -236,6 +252,10 @@ class BubbleStack(QObject):
         bubble = Bubble(remetente, texto, imagem=imagem, sem_truncamento=True)
         bubble.scroll_solicitado.connect(self._ao_scroll_historico)
         self._bubbles_historico.append(bubble)
+        if len(self._bubbles_historico) > LIMITE_HISTORICO:
+            mais_antiga = self._bubbles_historico.pop(0)
+            mais_antiga.hide()
+            mais_antiga.deleteLater()
         self._offset_scroll_historico = 0  # mensagem nova - pula pro FIM (mais recente), mesmo comportamento de qualquer chat
         self._reposicionar_historico()
 
@@ -249,8 +269,12 @@ class BubbleStack(QObject):
         scroll_solicitado`, ver `_ao_scroll_historico`) decide QUAL fatia
         da pilha cai dentro dela - bubbles fora ficam escondidos
         (`.hide()`), nunca destruídos (voltam a aparecer se rolar de
-        volta)."""
-        if not self._bubbles_historico:
+        volta). O indicador de voz, se houver, ocupa o slot mais baixo,
+        como na pilha normal."""
+        itens = list(self._bubbles_historico)
+        if self._indicador_voz is not None:
+            itens.append(self._indicador_voz)
+        if not itens:
             return
         regiao, y_base = self._regiao_efetiva()
         coluna_x = positioning.eixo_perpendicular(self._eixo, regiao, self._mascot_window, LARGURA_PADRAO)
@@ -262,8 +286,8 @@ class BubbleStack(QObject):
         posicoes = []
         y_cursor = 0
         remetente_anterior = None
-        for indice, bubble in enumerate(reversed(self._bubbles_historico)):
-            rotulo = bubble.remetente
+        for indice, bubble in enumerate(reversed(itens)):
+            rotulo = getattr(bubble, "remetente", None)
             if indice > 0:
                 mesmo_autor = remetente_anterior is not None and rotulo == remetente_anterior
                 y_cursor -= GAP_MESMO_AUTOR if mesmo_autor else GAP_TROCA_AUTOR
@@ -304,15 +328,28 @@ class BubbleStack(QObject):
         bubbles de mensagem normais)."""
         self._encerrar_indicador_voz()
         self._indicador_voz = IndicadorVoz(tipo)
-        self._reposicionar()
+        self._indicador_voz.scroll_solicitado.connect(self._ao_scroll_historico)
+        if self._historico_ativo:
+            # `_reposicionar` aqui reexibia a pilha normal por cima do histórico
+            self._reposicionar_historico()
+        else:
+            self._reposicionar()
         self._timer_inatividade.stop()  # indicador de voz nunca some sozinho por inatividade - some quando a resposta chegar
 
     def encerrar_indicador_voz(self) -> None:
         """Público (2026-09-06) - `ConversationController` chama quando o
         estado semântico sai de "listening"/"thinking"/"transcribing" SEM
         uma mensagem nova chegando junto (`adicionar_mensagem` já encerra
-        sozinho como efeito colateral - ver lá)."""
+        sozinho como efeito colateral - ver lá). O indicador tinha parado o
+        timer de inatividade; sem religá-lo aqui, a pilha ficava na tela
+        até a próxima mensagem."""
+        if self._indicador_voz is None:
+            return
         self._encerrar_indicador_voz()
+        if self._historico_ativo:
+            self._reposicionar_historico()
+        else:
+            self._reiniciar_timeout_inatividade()
 
     def _encerrar_indicador_voz(self) -> None:
         if self._indicador_voz is None:
@@ -377,6 +414,8 @@ class BubbleStack(QObject):
             remetente_anterior = rotulo
 
     def _reiniciar_timeout_inatividade(self) -> None:
+        if self._indicador_voz is not None:  # nada some enquanto ela ouve ou pensa
+            return
         self._timer_inatividade.start(TIMEOUT_INATIVIDADE_MS)
 
     def esconder_por_inatividade(self) -> None:
