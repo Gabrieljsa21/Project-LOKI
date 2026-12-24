@@ -144,6 +144,13 @@ usa só `ids_disponiveis()`, nunca `obter()`: carregar para saber se existe
 travou a Gala por até 13 s em 2026-11-14 (`testar_agendador_sem_carga_sincrona.py`
 falha se o agendador chamar `obter()`).
 
+As margens vazias do clipe (`margem_*_vazia_px`, usadas por halo, menus e
+conversa) são medidas uma vez por clipe, na thread da interface. Por isso
+`_margens_vazias` lê o canal alfa como bytes; varrer com `pixelColor` custava
+0,3 a 1,5 s por clipe. A decodificação em segundo plano não trava a tela: o
+construtor `QImage(caminho)` libera o GIL, ao contrário de `QImage.fromData`,
+que o segura do começo ao fim (medido em 2026-12-24).
+
 ## Grafo de estados (`mascot/state_catalog.py`)
 
 Cada clipe é uma `EstadoAnimacao` (origem/destino/fallback/interrompível/

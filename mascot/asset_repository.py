@@ -91,6 +91,7 @@ ANIMACAO_FALLBACK = "flutuando_idle"
 # `AssetRepository()`/`AnimationController()` direto (scripts, testes).
 ORCAMENTO_MEMORIA_PADRAO_MB = 320.0
 BYTES_POR_PIXEL_RGBA = 4
+ALFA_VISIVEL = 16  # acima disto o pixel conta como parte da personagem (margens vazias)
 
 # 🔥 CORRIGIDO (2026-09-02, achado medindo o próprio fix acima ao vivo) -
 # a 1ª versão do carregamento assíncrono disparava uma `threading.Thread`
@@ -273,20 +274,7 @@ class AnimationAsset:
         garante que ela nunca fica presa/cravada na superfície nos
         quadros onde desce menos, só flutua alguns px acima nesses.
         """
-        menor_vao = self.cell_height
-        passo = max(1, self.frame_count // 12)
-        for indice in range(0, self.frame_count, passo):
-            imagem = self.frames[indice].toImage()
-            for linha in range(self.cell_height - 1, -1, -1):
-                if any(
-                    imagem.pixelColor(coluna, linha).alpha() > 16
-                    for coluna in range(0, self.cell_width, 4)
-                ):
-                    menor_vao = min(menor_vao, self.cell_height - 1 - linha)
-                    break
-            else:
-                continue  # quadro inteiramente transparente (não deveria existir) - ignora pro cálculo
-        return menor_vao
+        return self._margens_vazias[1]
 
     @cached_property
     def margem_superior_vazia_px(self) -> int:
@@ -297,20 +285,7 @@ class AnimationAsset:
         - como ela não ocupa a célula inteira (nem verticalmente, nem
         lateralmente - ver `margem_esquerda/direita_vazia_px`), o halo
         saía deslocado do corpo dela de verdade."""
-        menor_vao = self.cell_height
-        passo = max(1, self.frame_count // 12)
-        for indice in range(0, self.frame_count, passo):
-            imagem = self.frames[indice].toImage()
-            for linha in range(0, self.cell_height):
-                if any(
-                    imagem.pixelColor(coluna, linha).alpha() > 16
-                    for coluna in range(0, self.cell_width, 4)
-                ):
-                    menor_vao = min(menor_vao, linha)
-                    break
-            else:
-                continue
-        return menor_vao
+        return self._margens_vazias[0]
 
     @cached_property
     def margem_esquerda_vazia_px(self) -> int:
@@ -321,29 +296,46 @@ class AnimationAsset:
         borda da JANELA deixava um vão enorme e vazio entre o menu e ela
         de verdade (achado ao vivo, pedido do usuário: "pode aproximar os
         botões da GAIA")."""
-        return self._medir_margem_lateral(da_esquerda=True)
+        return self._margens_vazias[2]
 
     @cached_property
     def margem_direita_vazia_px(self) -> int:
         """Espelho de `margem_esquerda_vazia_px` pro lado direito."""
-        return self._medir_margem_lateral(da_esquerda=False)
+        return self._margens_vazias[3]
 
-    def _medir_margem_lateral(self, da_esquerda: bool) -> int:
-        menor_vao = self.cell_width
+    @cached_property
+    def _margens_vazias(self) -> tuple[int, int, int, int]:
+        """`(superior, inferior, esquerda, direita)`, medidas juntas em até
+        ~12 quadros. Roda na thread da interface (halo, menu e conversa pedem
+        isto), por isso lê o canal alfa inteiro como bytes e deixa a busca
+        para `max()`/fatias: com `pixelColor` a cada pixel levava 0,3 a 1,5 s
+        por clipe e travava a tela ao abrir a conversa (2026-12-24)."""
+        from PySide6.QtGui import QImage
+
+        largura, altura = self.cell_width, self.cell_height
+        superior = inferior = altura
+        esquerda = direita = largura
         passo = max(1, self.frame_count // 12)
-        colunas = range(self.cell_width) if da_esquerda else range(self.cell_width - 1, -1, -1)
         for indice in range(0, self.frame_count, passo):
-            imagem = self.frames[indice].toImage()
-            for posicao, coluna in enumerate(colunas):
-                if any(
-                    imagem.pixelColor(coluna, linha).alpha() > 16
-                    for linha in range(0, self.cell_height, 4)
-                ):
-                    menor_vao = min(menor_vao, posicao)
-                    break
-            else:
-                continue
-        return menor_vao
+            alfa = self.frames[indice].toImage().convertToFormat(QImage.Format.Format_Alpha8)
+            por_linha = alfa.bytesPerLine()
+            dados = bytes(alfa.constBits())
+
+            def linha_visivel(y: int) -> bool:
+                return max(dados[y * por_linha:y * por_linha + largura:4]) > ALFA_VISIVEL
+
+            def coluna_visivel(x: int) -> bool:
+                return max(dados[x::por_linha * 4]) > ALFA_VISIVEL
+
+            topo = next((y for y in range(altura) if linha_visivel(y)), None)
+            if topo is not None:
+                superior = min(superior, topo)
+                inferior = min(inferior, next(v for v in range(altura) if linha_visivel(altura - 1 - v)))
+            inicio = next((x for x in range(largura) if coluna_visivel(x)), None)
+            if inicio is not None:
+                esquerda = min(esquerda, inicio)
+                direita = min(direita, next(v for v in range(largura) if coluna_visivel(largura - 1 - v)))
+        return superior, inferior, esquerda, direita
 
     @classmethod
     def carregar(cls, animation_id: str, geometria_esperada: dict) -> "AnimationAsset":
@@ -534,7 +526,7 @@ class AssetRepository(QObject):
         (ver docstring da classe) - o runtime usa `garantir_carregado_assincrono`.
 
         Loga em WARNING toda vez que precisa carregar de verdade (não é
-        cache hit) - 2026-09-04, achado ao vivo ("ela trava ate p
+        cache hit), menos na 1ª carga do processo (INFO) - 2026-09-04, achado ao vivo ("ela trava ate p
         sentar... travou na hora de subir"): `BehaviorScheduler._iniciar_hop`
         chama isso pros 3 assets de CADA salto (runtime, não cold-start),
         violando o contrato documentado acima. Esse log é o jeito de
@@ -550,7 +542,10 @@ class AssetRepository(QObject):
                 raise  # o próprio fallback falhou - nada seguro sobra, propaga de vez
             return self.obter(ANIMACAO_FALLBACK)
         duracao_ms = (time.perf_counter() - inicio) * 1000
-        logger.warning(
+        # Cache vazio = cold-start (nada na tela ainda, carga esperada);
+        # depois disso, carregar aqui é travada de verdade.
+        logger.log(
+            logging.WARNING if self._cache else logging.INFO,
             "obter(%s) SÍNCRONO fora do cache bloqueou a thread chamadora por %.0fms",
             animation_id, duracao_ms,
         )

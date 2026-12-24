@@ -16,6 +16,14 @@ Versionamento: [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-24
+
+### Corrigido
+
+- **Travada ao abrir a conversa, o menu ou o halo:** a medição das margens vazias do clipe (`AnimationAsset._margens_vazias`) lia pixel a pixel na thread da interface, de 0,3 a 1,5 s na primeira vez de cada clipe. Agora lê o canal alfa de uma vez: de 362 para 7 ms na mediana dos 91 clipes, com as mesmas margens, e a pausa ao abrir a conversa caiu de 617 a 705 ms para no máximo 62 ms (medido fora da tela). A memória não muda.
+- **Texto das conversas no log:** o log guardava a mensagem do usuário e a resposta inteiras. Agora registra só o tipo e a quantidade de caracteres. Os logs antigos não foram alterados e somem na limpeza de 30 dias.
+- **Aviso falso a cada início:** a primeira carga síncrona do processo (`flutuando_idle`, antes de haver janela) passa a sair como INFO; depois dela, carga síncrona continua sendo WARNING.
+
 ## [0.6.0] - 2026-12-24
 
 ### Adicionado
