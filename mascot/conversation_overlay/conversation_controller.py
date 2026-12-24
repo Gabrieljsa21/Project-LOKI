@@ -196,7 +196,11 @@ class ConversationController(QObject):
         só pro bubble mostrar), "imagem_base64"/"imagem_mime" (já
         comprimidos, só pro envio de verdade)}`."""
         texto = payload["texto"]
-        logger.info("usuário enviou %r (imagem_anexada=%s, estado=%s)", texto, payload["imagem_base64"] is not None, self._estado)
+        # Só tipo e tamanho no log, nunca o texto da conversa.
+        logger.info(
+            "mensagem do usuário: %d caracteres (imagem_anexada=%s, estado=%s)",
+            len(texto), payload["imagem_base64"] is not None, self._estado,
+        )
         self._bubbles.adicionar_mensagem("usuario", texto, imagem=payload["imagem_preview"])
         self.texto_enviado.emit(payload)
 
@@ -215,9 +219,9 @@ class ConversationController(QObject):
             # de `_ao_enviar_texto`, a conversa foi fechada (`sair()`/
             # `fechar_imediato()`/arraste) ANTES da resposta chegar -
             # explica exatamente esse sintoma sem precisar adivinhar.
-            logger.warning("resposta descartada da UI - conversa não está ativa (estado=%s): %r", self._estado, texto)
+            logger.warning("resposta descartada da UI - conversa não está ativa (estado=%s): %d caracteres", self._estado, len(texto))
             return
-        logger.info("resposta recebida (estado=%s): %r", self._estado, texto)
+        logger.info("resposta recebida (estado=%s): %d caracteres", self._estado, len(texto))
         self._bubbles.adicionar_mensagem("gaia", texto)
 
     def receber_erro(self, motivo: str) -> None:

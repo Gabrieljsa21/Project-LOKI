@@ -539,6 +539,28 @@ checar("fechar_imediato() libera autonomia também", safety.autonomia_permitida 
 conversa.receber_resposta("essa resposta não deveria aparecer - conversa está idle")
 checar("resposta fora de uma conversa ativa NÃO cria bubble", conversa._bubbles.esta_vazia)
 
+# O log guarda só tipo e tamanho, nunca o texto da conversa (0.6.1).
+import logging  # noqa: E402
+
+linhas_log = []
+coletor = logging.Handler(level=logging.DEBUG)
+coletor.emit = lambda registro: linhas_log.append(registro.getMessage())
+logger_mascot = logging.getLogger("mascot")
+nivel_anterior = logger_mascot.level
+logger_mascot.setLevel(logging.DEBUG)
+logger_mascot.addHandler(coletor)
+conversa.receber_resposta("segredo-descartado")
+conversa.entrar()
+conversa._ao_enviar_texto({"texto": "segredo-enviado", "imagem_preview": None, "imagem_base64": None, "imagem_mime": None})
+conversa.receber_mensagem_usuario_externa("segredo-falado")
+conversa.receber_resposta("segredo-recebido")
+conversa.receber_erro("segredo-erro")
+conversa.fechar_imediato()
+logger_mascot.removeHandler(coletor)
+logger_mascot.setLevel(nivel_anterior)
+checar("texto das mensagens nunca vai para o log", linhas_log and not any("segredo" in linha for linha in linhas_log), linhas_log)
+checar("log registra tipo e tamanho", any("mensagem do usuário: 15 caracteres" in linha for linha in linhas_log), linhas_log)
+
 # erro LOCAL de envio (2026-09-06, doc: "não quero uma QMessageBox") -
 # bubble próprio, estilo de erro discreto, nunca uma janela de sistema.
 conversa.entrar()
