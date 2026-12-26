@@ -131,6 +131,7 @@ class MascotApp:
         self.controller = AnimationController(repositorio=self.repositorio)
         self.estados = StateController(self.controller)
         self.window = MascotWindow(self.controller, escala=self.config_mascot["scale"])
+        self.window.reduzir_movimento = lambda: self.config_mascot["reduce_motion"]
         self.window.setWindowOpacity(self.config_mascot["opacity"])
         self.window.definir_click_through(self.config_mascot["click_through_when_idle"])
 
@@ -161,11 +162,6 @@ class MascotApp:
         # As duas responsabilidades restantes vivem agora neste QObject sem
         # janela: envio pelo bridge e estado do modo de voz do Menu SAO.
         self.conversation_service = ConversationService(lambda: self.bridge)
-        # Alias mantido de propósito: `assistant/testes/testar_mascot_protocolo.py`
-        # (GAIA) ainda lê `mascot_app.companion_panel._mensagens`. O objeto
-        # apontado aqui não é QWidget e não pode abrir janela; o módulo
-        # `companion_panel.py` em si foi apagado em 2026-11-09 (sem importador).
-        self.companion_panel = self.conversation_service
 
         # 🔥 Conversation Overlay / "Bubble Mode" (2026-09-06, pedido do
         # usuário: "a conversa deve acontecer diretamente ao redor da
@@ -232,10 +228,8 @@ class MascotApp:
         `keyboard` roda numa thread PRÓPRIA da lib, nunca na do Qt - por
         isso emite `alternar_solicitado` (sinal, thread-safe) em vez de
         chamar `alternar()` direto (ver docstring do sinal em
-        `conversation_controller.py`; MESMO nome de método herdado do
-        antigo `companion_panel.alternar_visibilidade_solicitado`, agora
-        reponta pro Conversation Overlay - 2026-09-06)."""
-        atalho = self.config_mascot.get("companion_panel_shortcut")
+        `conversation_controller.py`)."""
+        atalho = self.config_mascot.get("atalho_conversa")
         if not atalho:
             return
         if os.environ.get("QT_QPA_PLATFORM") == "offscreen":

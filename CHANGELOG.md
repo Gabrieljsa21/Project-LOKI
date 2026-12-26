@@ -16,6 +16,16 @@ Versionamento: [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-26
+
+### Adicionado
+
+- **Partículas no halo:** pontos pequenos da cor do modo de voz sobem devagar ao redor dela. "Movimento reduzido" deixa só o brilho.
+
+### Alterado
+
+- A chave do atalho da conversa passa de `companion_panel_shortcut` para `atalho_conversa`. O atalho já escolhido continua valendo. Saiu também o apelido `MascotApp.companion_panel`, que só um teste da GAIA usava.
+
 ## [0.7.0] - 2026-12-26
 
 Precisa da GAIA 0.272.0 para os eventos novos; com uma mais antiga, a conversa funciona como antes.

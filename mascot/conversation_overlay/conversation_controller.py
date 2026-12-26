@@ -24,7 +24,7 @@ sentada na barra de tarefas a barra atravessava o corpo dela) decide o
 lado da conversa INTEIRA (bubbles + composer sempre o MESMO sistema)
 respeitando o `character_safe_rect` - ver docstring de `positioning.py`.
 `SafetyController` (motivo `"conversation_overlay"`, mesmo padrão de
-`"menu_sao"`/`"companion_panel"`) pro bloqueio de autonomia - o reset de
+`"menu_sao"`) pro bloqueio de autonomia - o reset de
 cooldown do Wander ao liberar já é genérico (`BehaviorScheduler` escuta
 `SafetyController.autonomia_alterada`), nada novo precisa disso aqui."""
 from __future__ import annotations
@@ -79,7 +79,7 @@ class ConversationController(QObject):
     # process_main.py encaminha pro envio real (bridge).
     texto_enviado = Signal(object)
     # Sinal (não chamada direta) pro hotkey global (`process_main.py::
-    # _registrar_hotkey_companion_panel`) poder pedir `alternar()` com
+    # _registrar_hotkey_conversa`) poder pedir `alternar()` com
     # segurança - o callback do `keyboard` roda numa thread PRÓPRIA da
     # lib, nunca na do Qt (mesmo motivo de `CompanionPanel.
     # alternar_visibilidade_solicitado`); `alternar()` mexe em QWidget
@@ -242,7 +242,7 @@ class ConversationController(QObject):
         self._bubbles.adicionar_mensagem("gaia", texto)
 
     def receber_erro(self, motivo: str) -> None:
-        """`process_main.py` chama em CIMA de `companion_panel.
+        """`process_main.py` chama em CIMA de `conversation_service.
         falha_envio` (2026-09-06) - falha LOCAL de envio (bridge
         indisponível/GAIA desconectada), nunca vai existir uma
         `assistant_message` de resposta pra esse turno, então precisa

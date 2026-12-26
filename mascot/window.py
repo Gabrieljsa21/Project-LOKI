@@ -138,6 +138,7 @@ class MascotWindow(QWidget):
         self._queda_arraste = MovimentoQuedaGravidade(parent=self)
         self._pouso_heroico_pendente = False
         self._halo = Halo()
+        self.reduzir_movimento = lambda: False  # `MascotApp` liga à config, que muda ao vivo
 
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setWindowFlags(
@@ -254,7 +255,7 @@ class MascotWindow(QWidget):
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         if self._halo.ativo:
             centro, raio_base = self._geometria_halo()
-            self._halo.pintar(painter, centro, raio_base)
+            self._halo.pintar(painter, centro, raio_base, None if self.reduzir_movimento() else time.monotonic())
         painter.drawPixmap(self.rect(), frame)
 
     def _geometria_halo(self) -> tuple[QPointF, float]:
