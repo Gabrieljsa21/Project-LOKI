@@ -95,11 +95,11 @@ eventos_autonomia = []
 safety.autonomia_alterada.connect(lambda permitida: eventos_autonomia.append(permitida))
 
 checar("autonomia permitida por padrão (sem bloqueios)", safety.autonomia_permitida is True)
-safety.bloquear_autonomia("companion_panel")
+safety.bloquear_autonomia("outra_janela")
 checar("um bloqueio já é suficiente pra negar autonomia", safety.autonomia_permitida is False)
 safety.bloquear_autonomia("menu_sao")
 checar("dois bloqueios simultâneos - ainda negada", safety.autonomia_permitida is False)
-safety.liberar_autonomia("companion_panel")
+safety.liberar_autonomia("outra_janela")
 checar("liberar UM dos dois motivos não libera autonomia - o outro ainda segura", safety.autonomia_permitida is False)
 safety.liberar_autonomia("menu_sao")
 checar("liberar o ÚLTIMO motivo libera autonomia de verdade", safety.autonomia_permitida is True)
@@ -241,7 +241,7 @@ bombear(0.5)
 # "Conversar" (corrigido 2026-09-06) - deixou de abrir o CompanionPanel
 # direto; abre o Conversation Overlay ("Bubble Mode", `conversation_
 # overlay/`) - o painel tradicional só entra via "Ver completo"/"Expandir".
-checar("serviço de conversa permanece sem representação visual", not isinstance(mascot_app.companion_panel, QWidget))
+checar("serviço de conversa permanece sem representação visual", not isinstance(mascot_app.conversation_service, QWidget))
 menu._ao_clicar("conversar")
 checar("clicar 'Conversar' ativa o Conversation Overlay (Bubble Mode)", mascot_app.conversation.esta_ativo and mascot_app.conversation._input.isVisible())
 checar("'Conversar' não cria o painel tradicional", all(widget.windowTitle() != "Galateia" for widget in QApplication.topLevelWidgets()))

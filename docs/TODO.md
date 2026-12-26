@@ -69,15 +69,6 @@ reimportação de `spritesheet.webp`/`preview.webp`. Adotar LFS só para arquivo
 novos é simples; migrar o histórico reescreve os commits e exige novo clone
 em toda máquina, além de consumir a cota de LFS do GitHub.
 
-### Nomes legados do CompanionPanel
-
-**Prioridade**: Baixa
-**Complexidade**: Baixa
-**Status**: a chave `companion_panel_shortcut` e o apelido
-`MascotApp.companion_panel` continuam por compatibilidade (config salva,
-Painel da GAIA e `testes/testar_mascot_protocolo.py` da GAIA). Renomear
-exige mudar os dois repositórios juntos e migrar a config salva.
-
 ### Dividir `behavior_scheduler.py` e `menu_sao.py`
 
 **Prioridade**: Baixa

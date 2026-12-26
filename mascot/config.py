@@ -55,13 +55,11 @@ MASCOT_PADRAO = {
     # (a Galateia flutuante finge dormir) - escopo pedido pelo usuário
     # explicitamente exclui pausar qualquer função real da GAIA.
     "afk_minutos": 10,
-    # Atalho global da conversa (Conversation Overlay) - o nome da chave vem
-    # do CompanionPanel MVP (2026-09-01) e continua igual pra não invalidar
-    # config já salva nem o Painel da GAIA. Registrado DIRETO no
+    # Atalho global da conversa (Conversation Overlay). Registrado DIRETO no
     # subprocesso (lib `keyboard`, mesma já usada em `run.py`/no antigo
     # `vtuber_overlay.py`) - funciona mesmo em modo demonstração, sem GAIA
     # rodando. Sugestão do plano (seção 9.1), "sempre configurável".
-    "companion_panel_shortcut": "ctrl+shift+space",
+    "atalho_conversa": "ctrl+shift+space",
     # Menu SAO (2026-09-02) - estilo visual do botão hover-expand
     # (`mascot/menu_sao.py::ESTILOS`) - "vidro" (translúcido)
     # escolhido pelo usuário entre as 4 opções mostradas num artifact de
@@ -117,9 +115,15 @@ BEHAVIORS_PADRAO = {
 def _ler_config() -> dict:
     try:
         with open(CAMINHO_CONFIG, "r", encoding="utf-8") as f:
-            return json.load(f)
+            dados = json.load(f)
     except (OSError, json.JSONDecodeError):
         return {}
+    # Nome antigo da chave (até a 0.7.0): o atalho escolhido continua valendo, e o
+    # arquivo perde a chave velha na próxima gravação.
+    salvo = dados.get("mascot_config")
+    if isinstance(salvo, dict) and "companion_panel_shortcut" in salvo:
+        salvo.setdefault("atalho_conversa", salvo.pop("companion_panel_shortcut"))
+    return dados
 
 
 def carregar_config_mascot() -> dict:

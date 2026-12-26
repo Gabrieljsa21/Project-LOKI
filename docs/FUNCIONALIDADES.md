@@ -79,7 +79,9 @@ botões que expandem ao passar o mouse:
 
 ## Halo
 
-Brilho ao redor da personagem conforme o modo de voz ativo na GAIA.
+Brilho ao redor da personagem conforme o modo de voz ativo na GAIA, com
+partículas pequenas da mesma cor subindo devagar. Com "Movimento reduzido"
+ligado fica só o brilho.
 
 ## Bandeja do sistema
 
