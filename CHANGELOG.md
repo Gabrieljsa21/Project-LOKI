@@ -16,6 +16,26 @@ Versionamento: [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-26
+
+Precisa da GAIA 0.272.0 para os eventos novos; com uma mais antiga, a conversa funciona como antes.
+
+### Adicionado
+
+- **Barras do "Te ouvindo" com o volume da sua voz.** Antes oscilavam por tempo.
+- **"Transcrevendo"**, entre o fim da sua fala e o texto.
+- **Legendas:** aviso, lembrete e alarme falados aparecem num balão, mesmo sem conversa aberta. Interruptor "Legendas" em Configurações, Conversa.
+
+### Alterado
+
+- **O indicador vira a mensagem no mesmo balão**, crescendo no lugar, em vez de sumir para outro aparecer. "Te ouvindo" fica do lado do usuário e os três pontos do lado dela.
+- **Nada some enquanto ela fala:** o tempo sem atividade só conta depois da voz.
+- A conversa que a voz abriu sozinha fecha quando os balões somem ou quando a fala não vira nada.
+
+### Corrigido
+
+- **Ajustes que tinham sumido do modal:** clique-através, movimento reduzido e minutos AFK não apareciam na aba Geral, e mexer na privacidade de captura dava erro.
+
 ## [0.6.1] - 2026-12-24
 
 ### Corrigido

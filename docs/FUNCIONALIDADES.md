@@ -67,7 +67,13 @@ botões que expandem ao passar o mouse:
   A mensagem continua no histórico.
 - O botão de histórico mantém visíveis as últimas 200 mensagens da sessão,
   com rolagem pela rodinha.
-- Indicadores "Te ouvindo" e "pensando" acompanham o estado de voz da GAIA.
+- Falando com ela, o balão "Te ouvindo" mostra barras com o volume da voz, passa
+  a "Transcrevendo" e vira o texto falado, no mesmo lugar. Enquanto ela pensa
+  aparecem três pontos, que viram a resposta antes de a voz começar.
+- A conversa que a voz abriu sozinha fecha quando os balões somem.
+- Avisos, lembretes e alarmes falados aparecem num balão, mesmo sem conversa
+  aberta. Não aparecem por cima de jogo em tela cheia. Desliga em Configurações,
+  "Legendas".
 - Sem a GAIA rodando (modo demonstração), a conversa não tem para onde enviar
   e mostra um bubble de erro.
 

@@ -38,8 +38,13 @@ from mascot.conversation_overlay import bubble_stack
 from mascot.gesture_wheel_editor import EditorGestureWheel
 from mascot.qt_widgets import (
     BG_COLOR, GAIA_GOLD, SURFACE_COLOR, CheckboxQuadrado, ModalBase, Switch,
-    confirmar_acao, criar_botao, criar_descricao, criar_dropdown, criar_scroll_area,
+    confirmar_acao, criar_botao, criar_descricao, criar_dropdown, criar_info, criar_scroll_area,
     criar_slider, criar_spinbox, criar_tabwidget, criar_titulo_secao,
+)
+
+INFO_LEGENDAS = (
+    "Avisos, lembretes e alarmes que a Gala fala também aparecem num balão, sem abrir a conversa. "
+    "Some sozinho depois da fala e não aparece por cima de jogo em tela cheia."
 )
 
 AUTONOMIAS_CONFIG_PARA_ROTULO = {"parada": "parada", "subtle": "sutil", "viva": "viva", "travessuras": "travessuras"}
@@ -207,15 +212,6 @@ class ModalConfiguracoes(ModalBase):
             "do método de captura; câmera externa nunca é coberta."
         ))
 
-    def _alternar_protecao_captura(self, ativo):
-        self._salvar_mascot("proteger_de_captura", bool(ativo))
-        aplicadas, total = platform_windows.aplicar_protecao_captura_em_janelas(bool(ativo))
-        if total and aplicadas < total:
-            logging.getLogger(__name__).warning(
-                "Proteção de captura aplicada em %s/%s janelas; as demais não "
-                "oferecem suporte neste ambiente.", aplicadas, total,
-            )
-
         sw_clique = Switch(
             "Clique-através quando ociosa: LIGADO", "Clique-através quando ociosa: desligado",
             cor=GAIA_GOLD, marcado=self._config["click_through_when_idle"],
@@ -240,9 +236,26 @@ class ModalConfiguracoes(ModalBase):
         linha_afk.addStretch(1)
         lay_f.addLayout(linha_afk)
 
+    def _alternar_protecao_captura(self, ativo):
+        self._salvar_mascot("proteger_de_captura", bool(ativo))
+        aplicadas, total = platform_windows.aplicar_protecao_captura_em_janelas(bool(ativo))
+        if total and aplicadas < total:
+            logging.getLogger(__name__).warning(
+                "Proteção de captura aplicada em %s/%s janelas; as demais não "
+                "oferecem suporte neste ambiente.", aplicadas, total,
+            )
+
     # ================================================================
     def _montar_card_conversa(self, lay):
         lay_f = self._card(lay, "Conversa (bubbles)")
+
+        linha_legendas = QHBoxLayout()
+        sw_legendas = Switch("Legendas", "Legendas", marcado=self._config["legenda_falas"])
+        sw_legendas.stateChanged.connect(lambda estado: self._salvar_mascot("legenda_falas", bool(estado)))
+        linha_legendas.addWidget(sw_legendas)
+        linha_legendas.addWidget(criar_info(INFO_LEGENDAS, "Legendas"))
+        linha_legendas.addStretch(1)
+        lay_f.addLayout(linha_legendas)
 
         minimo, maximo = config.LIMITES_BUBBLE["bubble_timeout_segundos"]
         linha_timeout = QHBoxLayout()

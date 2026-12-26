@@ -41,9 +41,10 @@ from mascot.conversation_overlay.input_bar import ALTURA_MAXIMA, LARGURA_PADRAO,
 logger = logging.getLogger(__name__)
 
 MOTIVO_AUTONOMIA = "conversation_overlay"
+MOTIVO_LEGENDA = "legenda"
 
 
-def _altura_maxima_estimada_bubbles() -> int:
+def _altura_maxima_estimada_bubbles(quantidade: int = MAXIMO_BUBBLES_VISIVEIS) -> int:
     """Estimativa de PIOR CASO (todos os `MAXIMO_BUBBLES_VISIVEIS` bubbles
     no tamanho máximo/truncado) - usada só pra DECIDIR o lado da conversa
     (`positioning.escolher_layout_conversa`) UMA VEZ, ao entrar; garante
@@ -58,7 +59,7 @@ def _altura_maxima_estimada_bubbles() -> int:
     altura_bubble_maxima = (
         bubble_module.ALTURA_MAXIMA_TEXTO + 2 * bubble_module.PADDING_V + bubble_module.ALTURA_RODAPE
     )
-    return MAXIMO_BUBBLES_VISIVEIS * altura_bubble_maxima + (MAXIMO_BUBBLES_VISIVEIS - 1) * GAP_TROCA_AUTOR
+    return quantidade * altura_bubble_maxima + (quantidade - 1) * GAP_TROCA_AUTOR
 
 # estado semântico (core/mascot_events.py::ESTADOS_SEMANTICOS_VALIDOS) ->
 # indicador de voz (doc, seção 8). "speaking"/"idle"/o resto não têm
@@ -67,7 +68,7 @@ def _altura_maxima_estimada_bubbles() -> int:
 # já faz pra estados sem clipe próprio).
 _ESTADO_SEMANTICO_PARA_INDICADOR = {
     "listening": "ouvindo",
-    "transcribing": "processando",
+    "transcribing": "transcrevendo",
     "thinking": "processando",
 }
 
@@ -100,6 +101,10 @@ class ConversationController(QObject):
 
         self._bubbles = BubbleStack(mascot_window, parent=self)
         self._bubbles.expandir_solicitado.connect(lambda _texto: self.abrir_historico_completo())
+        self._bubbles.esvaziou.connect(self._ao_esvaziar)
+        # Conversa que a voz abriu sozinha também fecha sozinha; escrever nela
+        # ou abrir de propósito cancela isso.
+        self._aberta_pela_voz = False
 
     @property
     def estado(self) -> str:
@@ -124,10 +129,13 @@ class ConversationController(QObject):
             self.entrar()
 
     def entrar(self, focar: bool = True) -> None:
+        if focar:
+            self._aberta_pela_voz = False
         if self.esta_ativo:
             if focar:
                 self._input.focar()
             return
+        self._aberta_pela_voz = not focar
         self._estado = "ativo"
         if self._safety is not None:
             self._safety.bloquear_autonomia(MOTIVO_AUTONOMIA)
@@ -167,10 +175,10 @@ class ConversationController(QObject):
         if not self.esta_ativo:
             return
         logger.info("sair() (estado anterior=%s)", self._estado)
+        self._estado = "idle"  # antes de `limpar()`, que avisa `_ao_esvaziar`
         self._input.sair()
         self._bubbles.limpar()
         self._input.definir_historico_ativo(False)  # `limpar()` sempre desliga o modo histórico, mesmo se estivesse ligado
-        self._estado = "idle"
         if self._safety is not None:
             self._safety.liberar_autonomia(MOTIVO_AUTONOMIA)
 
@@ -180,14 +188,24 @@ class ConversationController(QObject):
         fechar_tudo(imediato=True)`) - nunca deixa bubble/input "preso no
         ar" (doc, seção 10)."""
         if not self.esta_ativo:
+            self._bubbles.limpar(imediato=True)  # legenda fora de uma conversa
             return
         logger.info("fechar_imediato() (estado anterior=%s)", self._estado)
+        self._estado = "idle"
         self._input.hide()
         self._bubbles.limpar(imediato=True)
         self._input.definir_historico_ativo(False)  # `limpar()` sempre desliga o modo histórico, mesmo se estivesse ligado
-        self._estado = "idle"
         if self._safety is not None:
             self._safety.liberar_autonomia(MOTIVO_AUTONOMIA)
+
+    def _ao_esvaziar(self) -> None:
+        if self._safety is not None:
+            self._safety.liberar_autonomia(MOTIVO_LEGENDA)
+        self._fechar_se_a_voz_abriu()
+
+    def _fechar_se_a_voz_abriu(self) -> None:
+        if self._aberta_pela_voz and self._estado == "ativo" and self._bubbles.esta_vazia and not self._input.tem_rascunho:
+            self.sair()
 
     # ------------------------------------------------------------------
     def _ao_enviar_texto(self, payload: dict) -> None:
@@ -196,6 +214,7 @@ class ConversationController(QObject):
         só pro bubble mostrar), "imagem_base64"/"imagem_mime" (já
         comprimidos, só pro envio de verdade)}`."""
         texto = payload["texto"]
+        self._aberta_pela_voz = False
         # Só tipo e tamanho no log, nunca o texto da conversa.
         logger.info(
             "mensagem do usuário: %d caracteres (imagem_anexada=%s, estado=%s)",
@@ -205,13 +224,11 @@ class ConversationController(QObject):
         self.texto_enviado.emit(payload)
 
     def receber_resposta(self, texto: str) -> None:
-        """`process_main.py` chama em CIMA de `assistant_message`, além do
-        `companion_panel.receber_resposta` de sempre (histórico silencioso
-        continua existindo lá) - só mostra bubble se a conversa estiver
-        ATIVA; fora disso quem mostrou a resposta foi o próprio painel
-        (se estivesse aberto) ou ninguém (turno de outro canal, ver
-        `core/mascot_events.py::evento_user_message`: "Discord/visitantes
-        não fazem a janela pessoal aparecer" - mesmo princípio vale aqui)."""
+        """Resposta de um turno. Fora de uma conversa ativa não aparece: quem
+        fechou a conversa no meio não a quer de volta."""
+        if not texto.strip():
+            self._bubbles.encerrar_indicador_voz()
+            return
         if not self.esta_ativo:
             # 🔥 Diagnóstico (2026-09-06, achado ao vivo: usuário mandou
             # mensagem, resposta chegou de verdade no CompanionPanel, mas
@@ -238,12 +255,10 @@ class ConversationController(QObject):
         self._bubbles.adicionar_mensagem("erro", motivo)
 
     def receber_mensagem_usuario_externa(self, texto: str) -> None:
-        """Eco de um turno que NÃO veio do `InputBar` (voz contínua,
-        clique-pra-falar - mesma razão de `companion_panel.
-        receber_mensagem_usuario`); só some se a conversa já estiver
-        ativa (ver `receber_resposta` acima pro mesmo raciocínio)."""
-        if not self.esta_ativo:
-            return
+        """Pergunta feita por fora do `InputBar` (voz, clique-pra-falar, chat
+        do Painel), que a GAIA manda antes de pensar: abre a conversa e, se
+        havia "Transcrevendo", vira o texto no lugar."""
+        self.entrar(focar=False)
         self._bubbles.adicionar_mensagem("usuario", texto)
 
     def notificar_estado_semantico(self, estado: str) -> None:
@@ -253,16 +268,40 @@ class ConversationController(QObject):
         8), ATIVANDO o overlay sozinho se ainda não estiver (sem roubar
         foco de teclado - `entrar(focar=False)` - o usuário pode nem
         estar olhando pro teclado, só falando)."""
+        self._bubbles.definir_falando(estado == "speaking")
         indicador = _ESTADO_SEMANTICO_PARA_INDICADOR.get(estado)
         if indicador is None:
-            if self._estado in ("ouvindo", "processando"):
+            if self.esta_ativo and self._estado != "ativo":
                 self._bubbles.encerrar_indicador_voz()
                 self._estado = "ativo"
+            if estado == "idle":
+                self._fechar_se_a_voz_abriu()
             return
         if not self.esta_ativo:
             self.entrar(focar=False)
         self._estado = indicador
         self._bubbles.mostrar_indicador_voz(indicador)
+
+    def definir_nivel_audio(self, nivel: float) -> None:
+        self._bubbles.definir_nivel_audio(nivel)
+
+    def mostrar_legenda(self, texto: str) -> None:
+        """Fala que não é resposta (aviso, lembrete, alarme). Com a conversa
+        aberta entra nela; fora dela é só o balão, sem o campo de digitar, e
+        a Galateia fica parada até ele sumir."""
+        if not texto.strip():
+            return
+        logger.info("legenda (estado=%s): %d caracteres", self._estado, len(texto))
+        if not self.esta_ativo:
+            if self._safety is not None:
+                self._safety.bloquear_autonomia(MOTIVO_LEGENDA)
+            layout = positioning.escolher_layout_conversa(
+                self._mascot_window,
+                largura_bubbles=bubble_module.LARGURA_PADRAO, altura_bubbles=_altura_maxima_estimada_bubbles(1),
+                largura_composer=0, altura_composer=0,
+            )
+            self._bubbles.definir_layout(layout["eixo"], layout["bubbles_regiao"], layout["bubbles_y_base"])
+        self._bubbles.adicionar_mensagem("gaia", texto)
 
     def alternar_historico(self) -> None:
         """Botão de histórico do `InputBar` (2026-09-06, pedido do
@@ -291,6 +330,8 @@ class ConversationController(QObject):
         está aberto (nunca fecha de volta) - um bubble truncado só faz
         sentido "expandir" pra mostrar o texto inteiro, nunca esconder o
         que já estava visível."""
+        self.entrar(focar=False)  # legenda longa fora de uma conversa: o histórico precisa do botão que o fecha
+        self._aberta_pela_voz = False
         if not self._bubbles.historico_ativo:
             self._bubbles.alternar_historico()
             self._input.definir_historico_ativo(self._bubbles.historico_ativo)

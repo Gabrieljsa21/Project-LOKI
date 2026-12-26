@@ -9,7 +9,7 @@ antigas sobem, perdem destaque (opacidade de repouso menor, doc seção 7:
 estouram `MAXIMO_BUBBLES_VISIVEIS`. Depois de um período de inatividade,
 tudo some sozinho.
 
-Cada `Bubble`/`IndicadorVoz` é sua PRÓPRIA janela top-level (ver docstring
+Cada `Bubble` é sua PRÓPRIA janela top-level (ver docstring
 de `bubble.py`) - este objeto só orquestra QUANTOS existem e ONDE ficam
 (`positioning.py`), nunca é dono de nenhuma superfície própria.
 
@@ -40,7 +40,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 
 from mascot import config
 from mascot.conversation_overlay import positioning
-from mascot.conversation_overlay.bubble import LARGURA_PADRAO, Bubble, IndicadorVoz, reduzir_para_miniatura
+from mascot.conversation_overlay.bubble import LARGURA_PADRAO, REMETENTE_INDICADOR, Bubble, reduzir_para_miniatura
 
 logger = logging.getLogger(__name__)
 
@@ -106,12 +106,14 @@ def _x_alinhado(coluna_x: int, largura_coluna: int, item) -> int:
 
 class BubbleStack(QObject):
     expandir_solicitado = Signal(str)  # texto COMPLETO do bubble que estourou o limite
+    esvaziou = Signal()  # o último balão saiu (inatividade, "×" ou fim da conversa)
 
     def __init__(self, mascot_window, parent=None):
         super().__init__(parent)
         self._mascot_window = mascot_window
         self._bubbles: list[Bubble] = []
-        self._indicador_voz: IndicadorVoz | None = None
+        self._indicador_voz: Bubble | None = None
+        self._falando = False
         # `definir_layout` ainda não foi chamado (ex.: uso direto sem
         # `ConversationController`, testes) - `_regiao_efetiva` calcula um
         # fallback razoável (região "acima" atual) sob demanda.
@@ -167,20 +169,19 @@ class BubbleStack(QObject):
         return regiao, regiao.bottom() + 1
 
     def adicionar_mensagem(self, remetente: str, texto: str, imagem=None) -> None:
-        # "morph" do indicador de voz pra resposta de verdade (polimento
-        # 2026-09-06, doc: "sem destruir um widget e fazer outro aparecer
-        # abruptamente") - se HAVIA um indicador ativo, o novo bubble entra
-        # SEM o deslizamento padrão (só fade "no lugar"), ver `Bubble.
-        # entrar`/`_reposicionar` abaixo. `imagem` (2026-09-07, Ctrl+V/anexo
-        # no composer) - `QPixmap` opcional, ver `bubble.Bubble`.
+        """O indicador do mesmo lado vira a mensagem, no lugar. O do outro
+        lado continua (o dono fala enquanto chega um aviso, por exemplo)."""
         imagem = reduzir_para_miniatura(imagem)
         self._historico_dados.append((remetente, texto, imagem))
 
-        veio_de_indicador = self._indicador_voz is not None
-        self._encerrar_indicador_voz()
-        bubble = Bubble(remetente, texto, imagem=imagem, fechavel=True)
-        bubble.expandir_solicitado.connect(lambda: self.expandir_solicitado.emit(bubble.texto_completo))
-        bubble.fechar_solicitado.connect(lambda: self.fechar_bubble(bubble))
+        transformado = None
+        if self._indicador_voz is not None and self._indicador_voz.remetente == remetente:
+            if self._historico_ativo:
+                self._encerrar_indicador_voz()
+            else:
+                transformado, self._indicador_voz = self._indicador_voz, None
+                transformado.virar_mensagem(texto, imagem)
+        bubble = transformado or self._novo_bubble(remetente, texto, imagem)
         self._bubbles.append(bubble)
         if len(self._bubbles) > MAXIMO_BUBBLES_VISIVEIS:
             mais_antiga = self._bubbles.pop(0)
@@ -196,8 +197,15 @@ class BubbleStack(QObject):
             # separada... só faz as bubble ficar visível").
             self._adicionar_bubble_historico(remetente, texto, imagem)
         else:
-            self._reposicionar(deslizar_novo=not veio_de_indicador)
+            self._reposicionar(transformado)
             self._reiniciar_timeout_inatividade()
+
+    def _novo_bubble(self, remetente: str, texto: str = "", imagem=None, indicador: str | None = None) -> Bubble:
+        bubble = Bubble(remetente, texto, imagem=imagem, fechavel=True, indicador=indicador)
+        bubble.expandir_solicitado.connect(lambda: self.expandir_solicitado.emit(bubble.texto_completo))
+        bubble.fechar_solicitado.connect(lambda: self.fechar_bubble(bubble))
+        bubble.scroll_solicitado.connect(self._ao_scroll_historico)
+        return bubble
 
     def fechar_bubble(self, bubble: Bubble) -> None:
         """"×" de um bubble da pilha normal: só ele some, os outros descem
@@ -209,6 +217,8 @@ class BubbleStack(QObject):
         bubble.sair()
         self._reposicionar()
         self._reiniciar_timeout_inatividade()
+        if self.esta_vazia:
+            self.esvaziou.emit()
 
     # ------------------------------------------------------------------
     # Modo histórico (2026-09-07, ver docstring do módulo)
@@ -287,7 +297,7 @@ class BubbleStack(QObject):
         y_cursor = 0
         remetente_anterior = None
         for indice, bubble in enumerate(reversed(itens)):
-            rotulo = getattr(bubble, "remetente", None)
+            rotulo = bubble.remetente
             if indice > 0:
                 mesmo_autor = remetente_anterior is not None and rotulo == remetente_anterior
                 y_cursor -= GAP_MESMO_AUTOR if mesmo_autor else GAP_TROCA_AUTOR
@@ -323,18 +333,39 @@ class BubbleStack(QObject):
         self._reposicionar_historico()
 
     def mostrar_indicador_voz(self, tipo: str) -> None:
-        """`tipo`: `"ouvindo"` ou `"processando"` - SUBSTITUI o indicador
-        anterior se já houver um (só 1 por vez, nunca acumula com os
-        bubbles de mensagem normais)."""
-        self._encerrar_indicador_voz()
-        self._indicador_voz = IndicadorVoz(tipo)
-        self._indicador_voz.scroll_solicitado.connect(self._ao_scroll_historico)
+        """`tipo`: `"ouvindo"`, `"transcrevendo"` ou `"processando"`. Só um por
+        vez: do mesmo lado ele troca de conteúdo no lugar; do outro, sai."""
+        atual = self._indicador_voz
+        if atual is not None and atual.indicador == tipo:
+            return
+        transformado = None
+        if atual is not None and atual.remetente == REMETENTE_INDICADOR[tipo]:
+            transformado = atual
+            atual.trocar_indicador(tipo)
+        else:
+            self._encerrar_indicador_voz()
+            self._indicador_voz = self._novo_bubble(REMETENTE_INDICADOR[tipo], indicador=tipo)
         if self._historico_ativo:
             # `_reposicionar` aqui reexibia a pilha normal por cima do histórico
             self._reposicionar_historico()
         else:
-            self._reposicionar()
+            self._reposicionar(transformado)
         self._timer_inatividade.stop()  # indicador de voz nunca some sozinho por inatividade - some quando a resposta chegar
+
+    def definir_nivel_audio(self, nivel: float) -> None:
+        if self._indicador_voz is not None:
+            self._indicador_voz.definir_nivel(nivel)
+
+    def definir_falando(self, falando: bool) -> None:
+        """O texto chega antes da voz: nada some por inatividade enquanto ela
+        fala, e a contagem recomeça quando a voz termina."""
+        if falando == self._falando:
+            return
+        self._falando = falando
+        if falando:
+            self._timer_inatividade.stop()
+        elif self._bubbles and not self._historico_ativo:
+            self._reiniciar_timeout_inatividade()
 
     def encerrar_indicador_voz(self) -> None:
         """Público (2026-09-06) - `ConversationController` chama quando o
@@ -362,16 +393,14 @@ class BubbleStack(QObject):
     def _ao_bubble_removida(self, bubble: Bubble) -> None:
         bubble.deleteLater()
 
-    def _reposicionar(self, deslizar_novo: bool = True) -> None:
+    def _reposicionar(self, transformado: Bubble | None = None) -> None:
         """Empilha a partir de `y_base` (a borda mais perto da GAIA/
         composer, ver `definir_layout`) PRA CIMA: o item mais próximo
         dela (o indicador de voz, se houver, senão o bubble mais NOVO)
         fica no slot mais baixo, com opacidade de repouso PLENA; os
         demais sobem um a um e vão perdendo destaque
-        (`_opacidade_para_indice`). `deslizar_novo=False` (polimento
-        2026-09-06) - o item mais novo (índice 0) entra só com fade, sem
-        o deslizamento padrão (usado quando ele está SUBSTITUINDO o
-        indicador de voz, ver `adicionar_mensagem`).
+        (`_opacidade_para_indice`). `transformado` acabou de mudar de
+        tamanho e vai direto ao lugar final (`Bubble.assentar`).
 
         Cada item fica alinhado DENTRO do MESMO envelope de largura
         (`bubble.LARGURA_PADRAO`) conforme seu `alinhamento` ("esquerda"/
@@ -379,7 +408,7 @@ class BubbleStack(QObject):
         direita... GAIA alinhada à esquerda") - a coluna INTEIRA continua
         ancorada pelo MESMO `eixo_perpendicular` de sempre (nunca
         recalcula region/monitor/DPI), só desloca cada item conforme sua
-        PRÓPRIA largura dentro dela - `IndicadorVoz`/`Bubble` de tamanhos
+        PRÓPRIA largura dentro dela - bubbles de tamanhos
         diferentes continuam nunca saindo do envelope."""
         itens = list(self._bubbles)
         if self._indicador_voz is not None:
@@ -389,7 +418,7 @@ class BubbleStack(QObject):
         y_cursor = y_base
         remetente_anterior = None
         for indice, item in enumerate(reversed(itens)):
-            rotulo = getattr(item, "remetente", None) or getattr(item, "tipo", "?")
+            rotulo = item.remetente
             if indice > 0:
                 mesmo_autor = remetente_anterior is not None and rotulo == remetente_anterior
                 y_cursor -= GAP_MESMO_AUTOR if mesmo_autor else GAP_TROCA_AUTOR
@@ -406,15 +435,17 @@ class BubbleStack(QObject):
                 "_reposicionar: item '%s' (indice %d, opacidade_repouso=%.2f) alvo=(%d, %d) tamanho=%dx%d ja_visivel=%s",
                 rotulo, indice, opacidade, x, y_cursor, item.width(), item.height(), item.isVisible(),
             )
-            if item.isVisible():
+            if item is transformado:
+                item.assentar(x, y_cursor, opacidade)
+            elif item.isVisible():
                 item.mover_para(y_cursor, opacidade_repouso=opacidade)
                 item.move(x, item.y())
             else:
-                item.entrar(x, y_cursor, opacidade_repouso=opacidade, deslizar=(deslizar_novo if indice == 0 else True))
+                item.entrar(x, y_cursor, opacidade_repouso=opacidade)
             remetente_anterior = rotulo
 
     def _reiniciar_timeout_inatividade(self) -> None:
-        if self._indicador_voz is not None:  # nada some enquanto ela ouve ou pensa
+        if self._indicador_voz is not None or self._falando or not self._bubbles:  # nada some enquanto ela ouve, pensa ou fala
             return
         self._timer_inatividade.start(TIMEOUT_INATIVIDADE_MS)
 
@@ -430,6 +461,7 @@ class BubbleStack(QObject):
         usuário abrir a conversa de novo mais tarde); só os bubbles
         FLUTUANTES do modo histórico (se estiver aberto) são desfeitos,
         já que a conversa/composer que os hospedava está fechando."""
+        estava_vazia = self.esta_vazia
         if self._historico_ativo:
             self._historico_ativo = False
             for bubble in self._bubbles_historico:
@@ -449,6 +481,8 @@ class BubbleStack(QObject):
             self._encerrar_indicador_voz_imediato()
         else:
             self._encerrar_indicador_voz()
+        if not estava_vazia:
+            self.esvaziou.emit()
 
     def _encerrar_indicador_voz_imediato(self) -> None:
         if self._indicador_voz is None:

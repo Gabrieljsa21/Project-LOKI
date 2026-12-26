@@ -510,6 +510,19 @@ def criar_descricao(texto, icone_arquivo=None):
     return container
 
 
+def criar_info(texto, titulo=""):
+    """ⓘ com a explicação no hover (igual ao `kit_qt.criar_info` da GAIA):
+    `titulo` é o nome da opção, que abre a dica em dourado."""
+    if titulo and not texto.startswith("# "):
+        texto = f"# {titulo}\n{texto}"
+    lbl = QLabel("ⓘ")
+    lbl.setFont(QFont(FONTE_BASE, 11))
+    lbl.setStyleSheet(f"color: {TEXT_DIM}; background: transparent; border: none;")
+    lbl.setToolTip(texto)
+    lbl.setCursor(Qt.WhatsThisCursor)
+    return lbl
+
+
 def criar_spinbox(minimo, maximo, valor_atual, largura=60, passo=1):
     return SpinboxCapsula(minimo, maximo, valor_atual, largura=largura, passo=passo)
 

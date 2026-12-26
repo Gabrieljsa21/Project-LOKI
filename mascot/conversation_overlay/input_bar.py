@@ -421,6 +421,10 @@ class InputBar(_BolhaBase):
             "imagem_mime": anexo[1] if anexo else None,
         })
 
+    @property
+    def tem_rascunho(self) -> bool:
+        return self._campo.hasFocus() or self._imagem_anexada is not None or bool(self._campo.toPlainText().strip())
+
     def focar(self) -> None:
         self._campo.setFocus()
 

@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
-"""`Bubble`/`IndicadorVoz` (Project LOKI, Conversation Overlay, 2026-09-06,
-polimento visual 2026-09-06) - renderiza UMA mensagem ou UM indicador de
-voz. Pintado à mão (`QPainter`, fundo/borda/glow arredondados) - mesma
+"""`Bubble` (Project LOKI, Conversation Overlay, 2026-09-06) - renderiza UMA
+mensagem ou o indicador que vai virar essa mensagem ("Te ouvindo",
+"Transcrevendo", três pontos): é o mesmo objeto, que cresce e troca de
+conteúdo no lugar (`virar_mensagem`, 0.7.0). Pintado à mão (`QPainter`, fundo/borda/glow arredondados) - mesma
 TÉCNICA de pintura de `menu_sao.py::_CirculoMenu`/`halo.py`, nunca QSS de
 widget nativo. Diferente de `_CirculoMenu` (filho de UMA janela dona,
-`MenuSAO`) - cada `Bubble`/`IndicadorVoz` é sua PRÓPRIA janela top-level
+`MenuSAO`) - cada `Bubble` é sua PRÓPRIA janela top-level
 (mesmo padrão de `CompanionPanel`/`MenuSAO`: Tool/frameless/sempre no
 topo, `move(x, y)` em coordenadas absolutas de tela), porque `BubbleStack`
 precisa reposicionar cada bubble de forma independente conforme a pilha
@@ -75,6 +76,14 @@ MARGEM_FECHAR = 3  # distância do "×" até as bordas do balão; a área clicá
 _CAMINHO_AVATAR = Path(__file__).resolve().parents[2] / "assets" / "avatar_galateia_chat.png"
 DURACAO_ANIM_MS = 220  # doc, seção 12: "algo na faixa de 150 a 300ms já deve bastar"
 PASSO_MS = 16
+# Indicador dentro do balão: rótulo por tipo e de quem é a vez de falar.
+TEXTOS_INDICADOR = {"ouvindo": "Te ouvindo", "transcrevendo": "Transcrevendo", "processando": ""}
+REMETENTE_INDICADOR = {"ouvindo": "usuario", "transcrevendo": "usuario", "processando": "gaia"}
+LARGURA_ANIMACAO_INDICADOR = 36  # três pontos ou waveform
+GAP_INDICADOR = 10
+DURACAO_ONDA_MS = 1100
+ALTURA_WAVEFORM = 26
+PESOS_WAVEFORM = (0.55, 0.85, 1.0, 0.8, 0.5)
 DESLOCAMENTO_ENTRADA_PX = 10  # doc: "bubble entrando: fade + leve deslocamento"
 
 
@@ -144,9 +153,8 @@ def _truncar_para_altura(fm: QFontMetrics, texto: str, largura_disponivel: int, 
 
 
 class _BolhaBase(QWidget):
-    """Pintura comum (fundo arredondado + borda + glow) - `Bubble`
-    (mensagem) e `IndicadorVoz` (escutando/processando) só diferem no
-    CONTEÚDO desenhado por cima, ver `_desenhar_conteudo`."""
+    """Pintura e animação comuns (fundo arredondado + borda + glow) de
+    `Bubble` e `InputBar`; cada um desenha o próprio `_desenhar_conteudo`."""
 
     concluiu_saida = Signal(object)  # emite a si mesma - BubbleStack remove/deleta ao receber
     # Rodinha do mouse sobre o bubble (2026-09-07, modo histórico do
@@ -167,7 +175,7 @@ class _BolhaBase(QWidget):
         self._cor_borda.setAlphaF(alpha_borda)
         self._largura_borda = 1.0  # doc, polimento: "1px normal; 1 a 2px em focus/hover" - só `InputBar` varia isto (`redefinir_borda`)
         self._raio = raio
-        self._area_bubble: QRect | None = None  # None = balão ocupa o widget INTEIRO (InputBar/IndicadorVoz); `Bubble` com avatar desloca isto pra abrir espaço fora do balão (ver `_rect_bubble`)
+        self._area_bubble: QRect | None = None  # None = balão ocupa o widget INTEIRO (InputBar); `Bubble` com avatar desloca isto pra abrir espaço fora do balão (ver `_rect_bubble`)
         # `janela_topo=False` (2026-09-07, `Bubble` embutido no histórico
         # completo do `CompanionPanel`, ver docstring do módulo) - widget
         # FILHO normal (layout do Qt decide a posição), nunca top-level
@@ -190,8 +198,8 @@ class _BolhaBase(QWidget):
             # apareceu em branco depois de reiniciar) - `aplicar_protecao_captura`
             # chama `widget.winId()`, forçando a criação IMEDIATA do HWND nativo.
             # Chamado aqui, bem no INÍCIO de `_BolhaBase.__init__` (antes de
-            # `resize`/layout/conteúdo do subtipo real - `Bubble`/`InputBar`/
-            # `IndicadorVoz`, que só rodam DEPOIS deste `super().__init__()`),
+            # `resize`/layout/conteúdo do subtipo real - `Bubble`/
+            # `InputBar`, que só rodam DEPOIS deste `super().__init__()`),
             # força esse HWND a existir sem geometria/conteúdo nenhum ainda -
             # mesma classe de bug de timing Qt/Windows do `raise_()` em
             # `entrar()` logo abaixo, que já precisou do mesmo adiamento.
@@ -218,7 +226,6 @@ class _BolhaBase(QWidget):
         self._tempo_inicio = 0.0
         self._y_alvo = 0
         self._y_origem_realocacao = 0
-        self._deslocamento_atual = DESLOCAMENTO_ENTRADA_PX  # 0 quando `entrar(..., deslizar=False)` - ver docstring de `entrar`
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._passo)
 
@@ -241,9 +248,8 @@ class _BolhaBase(QWidget):
         """Permite um subtipo (`InputBar`) reagir a hover/foco - mesma
         pintura de `_desenhar_conteudo`, só muda cor/intensidade da borda,
         a intensidade do glow (`_desenhar_glow`) e a espessura do traço
-        (doc, polimento: "1px normal; 1 a 2px em focus/hover"). `Bubble`/
-        `IndicadorVoz` nunca chamam isto (borda fixa, definida uma vez no
-        construtor)."""
+        (doc, polimento: "1px normal; 1 a 2px em focus/hover"). `Bubble`
+        nunca chama isto (borda fixa, definida uma vez no construtor)."""
         self._cor_borda = QColor(cor_hex)
         self._cor_borda.setAlphaF(alpha)
         self._intensidade_glow = blur
@@ -270,25 +276,15 @@ class _BolhaBase(QWidget):
         painter.setPen(caneta)
         painter.drawPath(caminho)
 
-    def entrar(self, x: int, y: int, opacidade_repouso: float = 1.0, deslizar: bool = True) -> None:
-        """`deslizar=False` (polimento 2026-09-06) - pula o deslocamento
-        de entrada, só faz fade "no lugar". Usado quando um `Bubble` novo
-        está SUBSTITUINDO o indicador de voz ("✦ •••" -> resposta de
-        verdade, doc: "sem destruir um widget e fazer outro aparecer
-        abruptamente") - aproximação deliberada de "morph" (são objetos
-        Qt DIFERENTES, não dá pra transformar um no outro de verdade sem
-        unificar as classes) - a ausência do slide já entrega a sensação
-        de "o conteúdo mudou no lugar", não "um elemento novo chegou"."""
+    def entrar(self, x: int, y: int, opacidade_repouso: float = 1.0) -> None:
         self._y_alvo = y
-        self._deslocamento_atual = DESLOCAMENTO_ENTRADA_PX if deslizar else 0
-        self.move(x, y + self._deslocamento_atual)
+        self.move(x, y + DESLOCAMENTO_ENTRADA_PX)
         self._opacidade = 0.0
         self._opacidade_repouso = opacidade_repouso
         self._direcao = "entrando"
         self._tempo_inicio = time.monotonic()
         self.show()
-        # `raise_()` explícito (2026-09-06) - cada `Bubble`/`IndicadorVoz`/
-        # `InputBar` é uma janela top-level PRÓPRIA sem parent (ver
+        # `raise_()` explícito (2026-09-06) - cada `Bubble`/`InputBar` é uma janela top-level PRÓPRIA sem parent (ver
         # docstring do módulo); `WindowStaysOnTopHint` sozinho não garante
         # posição RELATIVA entre várias janelas "sempre no topo"
         # concorrentes. Dobrado (imediato + adiado via `QTimer.singleShot`)
@@ -323,6 +319,16 @@ class _BolhaBase(QWidget):
         self._tempo_inicio = time.monotonic()
         self._timer.start(PASSO_MS)
 
+    def assentar(self, x: int, y: int, opacidade_repouso: float) -> None:
+        """Vai para o lugar final sem deslizar: quem acabou de mudar de
+        tamanho (`Bubble._mudar_forma`) já anima o próprio balão por dentro."""
+        self._timer.stop()
+        self._y_alvo = y
+        self._opacidade = self._opacidade_repouso = opacidade_repouso
+        self.move(x, y)
+        self.raise_()
+        self.repaint()
+
     def _passo(self) -> None:
         # 🔥 CORRIGIDO (2026-09-07, achado ao vivo pelo usuário - print real
         # mostrando bubbles "duplicados", uma cópia fantasma logo atrás da
@@ -342,7 +348,7 @@ class _BolhaBase(QWidget):
         decorrido_ms = (time.monotonic() - self._tempo_inicio) * 1000
         t = _ease_out(decorrido_ms / DURACAO_ANIM_MS)
         if self._direcao == "entrando":
-            self.move(self.x(), int(self._y_alvo + self._deslocamento_atual * (1.0 - t)))
+            self.move(self.x(), int(self._y_alvo + DESLOCAMENTO_ENTRADA_PX * (1.0 - t)))
             self._opacidade = t * self._opacidade_repouso
             self.raise_()
             self.repaint()
@@ -404,7 +410,13 @@ class Bubble(_BolhaBase):
     reserva_do_avatar)`, ver docstring do módulo) - altura cresce até
     `ALTURA_MAXIMA_TEXTO`, além disso trunca e mostra "Ver completo ›"
     (`expandir_solicitado`). Timestamp discreto sempre no rodapé
-    (`ALTURA_RODAPE`)."""
+    (`ALTURA_RODAPE`).
+
+    Com `indicador` ("ouvindo", "transcrevendo" ou "processando"), nasce no
+    lado de quem vai falar e mostra a waveform ou os três pontos até
+    `virar_mensagem`. A janela vai ao tamanho novo de uma vez, e o balão
+    pintado cresce do tamanho antigo até ele em `DURACAO_ANIM_MS`, preso na
+    base e no lado do avatar (`_rect_bubble`)."""
 
     expandir_solicitado = Signal()
     fechar_solicitado = Signal()  # clique no "×" (só existe com `fechavel=True`)
@@ -417,12 +429,12 @@ class Bubble(_BolhaBase):
     }
     _REMETENTES_COM_AVATAR = ("gaia", "usuario", "erro")
     _ALINHAMENTO = {"usuario": "direita", "gaia": "esquerda", "erro": "esquerda", "sistema": "centro"}
-    _INTENSIDADE_GLOW_MENSAGEM = 12.0  # doc: referência visual mostra as duas bordas com brilho ciano vívido - `IndicadorVoz`/`InputBar` continuam com seu próprio valor (0 por padrão, variável por hover/foco)
+    _INTENSIDADE_GLOW_MENSAGEM = 12.0  # doc: referência visual mostra as duas bordas com brilho ciano vívido - `InputBar` continua com o próprio valor (0 por padrão, variável por hover/foco)
 
     def __init__(
-        self, remetente: str, texto: str, parent=None, imagem: QPixmap | None = None,
+        self, remetente: str, texto: str = "", parent=None, imagem: QPixmap | None = None,
         embutido: bool = False, largura_maxima: int | None = None, sem_truncamento: bool = False,
-        fechavel: bool = False,
+        fechavel: bool = False, indicador: str | None = None,
     ):
         """`embutido`/`largura_maxima`/`sem_truncamento` (2026-09-07) -
         parâmetros INDEPENDENTES, cada um com seu próprio motivo:
@@ -465,6 +477,18 @@ class Bubble(_BolhaBase):
             self._cor_glow.setAlphaF(0.5)
             self._intensidade_glow = self._INTENSIDADE_GLOW_MENSAGEM
         self._hora_criacao = time.strftime("%H:%M")
+        self._imagem = imagem
+        self._largura_teto = largura_maxima if largura_maxima is not None else LARGURA_PADRAO
+        self._altura_maxima_texto = float("inf") if (embutido or sem_truncamento) else ALTURA_MAXIMA_TEXTO
+        self.indicador = indicador
+        self._fase = 0.0  # ciclo dos três pontos e da waveform
+        self._nivel = self._nivel_alvo = 0.0
+        self._forma_origem: QRectF | None = None  # balão antes da mudança; `None` = parado no tamanho final
+        self._inicio_forma = 0.0
+        self._timer_conteudo = QTimer(self)
+        self._timer_conteudo.timeout.connect(self._avancar_conteudo)
+        if indicador is not None:
+            self._timer_conteudo.start(PASSO_MS)
 
         self._fonte = QFont(self.font())
         self._fonte.setPointSizeF(10.0)
@@ -474,69 +498,113 @@ class Bubble(_BolhaBase):
         self._fonte_sparkle.setPointSizeF(11.0)
         self._fonte_hora = QFont(self.font())
         self._fonte_hora.setPointSizeF(7.5)
+        self._medir()
+
+    def _medir(self) -> None:
+        """Tamanho da janela e do balão para o conteúdo atual. O orçamento de
+        texto já desconta o avatar, então o widget inteiro nunca passa do teto."""
         fm = QFontMetrics(self._fonte)
-
-        # Largura por CONTEÚDO (doc: "width = clamp(content_width +
-        # padding, MIN, MAX)") - mede o texto NATURAL (1 linha) primeiro;
-        # só usa o teto quando o texto realmente precisa de mais espaço
-        # que isso, e nesse caso o word-wrap cuida do resto. O orçamento
-        # de texto já desconta a reserva do avatar (se houver) - o widget
-        # INTEIRO (balão + avatar) nunca ultrapassa `LARGURA_PADRAO`.
-        largura_avatar_reservada = LARGURA_AVATAR_AREA if self._tem_avatar else 0
-        largura_teto = largura_maxima if largura_maxima is not None else LARGURA_PADRAO
-        largura_texto_maxima = largura_teto - largura_avatar_reservada - 2 * PADDING_H
-        largura_desejada = fm.horizontalAdvance(texto) if texto else 0
-        if imagem is not None and not imagem.isNull():
-            # Uma miniatura sem legenda nenhuma ainda precisa de uma
-            # largura razoável (não o quase-zero de um texto vazio) pra
-            # parecer uma miniatura de verdade, não um ícone perdido.
-            largura_desejada = max(largura_desejada, min(LARGURA_MINIMA_MINIATURA, largura_texto_maxima))
-        largura_texto_final = max(1, min(largura_desejada, largura_texto_maxima))
-        largura_bubble = max(LARGURA_MINIMA, largura_texto_final + 2 * PADDING_H)
-        largura_texto_final = largura_bubble - 2 * PADDING_H  # reajusta caso o clamp por LARGURA_MINIMA tenha sobrado espaço
-
-        # Sem truncamento quando embutido OU explicitamente pedido
-        # (2026-09-07) - ver docstring do construtor.
-        altura_maxima_texto_efetiva = float("inf") if (embutido or sem_truncamento) else ALTURA_MAXIMA_TEXTO
-        self.texto_exibido, self._truncado = _truncar_para_altura(
-            fm, texto, largura_texto_final, altura_maxima_texto_efetiva,
-        )
-        altura_texto = fm.boundingRect(
-            QRect(0, 0, largura_texto_final, 100_000), Qt.TextFlag.TextWordWrap, self.texto_exibido,
-        ).height() if texto else 0
-
-        # Miniatura de imagem anexada (2026-09-07, Ctrl+V/anexo no
-        # composer) - escalada pra caber na largura do TEXTO (mesmo
-        # envelope, nunca estoura o balão pros lados) com um teto de
-        # altura (`ALTURA_MAXIMA_MINIATURA`, nunca vira tela cheia).
+        largura_avatar = LARGURA_AVATAR_AREA if self._tem_avatar else 0
+        largura_texto_maxima = self._largura_teto - largura_avatar - 2 * PADDING_H
         self._miniatura = None
-        altura_miniatura = 0
-        if imagem is not None and not imagem.isNull():
-            self._miniatura = imagem.scaled(
-                largura_texto_final, ALTURA_MAXIMA_MINIATURA,
-                Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation,
-            )
-            altura_miniatura = self._miniatura.height()
+        self._altura_miniatura = 0
+        self._truncado = False
+        if self.indicador is not None:
+            self.texto_exibido = TEXTOS_INDICADOR[self.indicador]
+            rotulo = fm.horizontalAdvance(self.texto_exibido)
+            largura_texto = min(largura_texto_maxima, rotulo + (GAP_INDICADOR if rotulo else 0) + LARGURA_ANIMACAO_INDICADOR)
+            altura_conteudo = 0
+        else:
+            texto, imagem = self.texto_completo, self._imagem
+            largura_desejada = fm.horizontalAdvance(texto) if texto else 0
+            if imagem is not None and not imagem.isNull():
+                # Miniatura sem legenda ainda precisa de uma largura razoável.
+                largura_desejada = max(largura_desejada, min(LARGURA_MINIMA_MINIATURA, largura_texto_maxima))
+            largura_texto = max(LARGURA_MINIMA - 2 * PADDING_H, min(largura_desejada, largura_texto_maxima))
+            self.texto_exibido, self._truncado = _truncar_para_altura(fm, texto, largura_texto, self._altura_maxima_texto)
+            altura_conteudo = fm.boundingRect(
+                QRect(0, 0, largura_texto, 100_000), Qt.TextFlag.TextWordWrap, self.texto_exibido,
+            ).height() if texto else 0
+            if imagem is not None and not imagem.isNull():
+                self._miniatura = imagem.scaled(
+                    largura_texto, ALTURA_MAXIMA_MINIATURA,
+                    Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation,
+                )
+                self._altura_miniatura = self._miniatura.height()
+                altura_conteudo += self._altura_miniatura + (GAP_MINIATURA_TEXTO if texto else 0)
 
-        altura_conteudo = altura_miniatura + (GAP_MINIATURA_TEXTO + altura_texto if self._miniatura is not None and texto else altura_texto)
-        altura_bubble = max(
+        self._largura_texto = largura_texto
+        self._largura_bubble = largura_texto + 2 * PADDING_H
+        altura = max(
             ALTURA_MINIMA_BUBBLE,
             altura_conteudo + 2 * PADDING_V + ALTURA_RODAPE,
             TAMANHO_AVATAR if self._tem_avatar else 0,  # o balão nunca fica mais baixo que o próprio avatar
         )
-        # avatar à ESQUERDA do balão (gaia/erro) empurra o balão pra
-        # direita dentro do widget; à DIREITA (usuário) o balão fica em
-        # x=0 e o avatar ocupa a sobra à direita - ver `_desenhar_avatar`.
-        x_bubble = largura_avatar_reservada if self.alinhamento == "esquerda" else 0
-        self.resize(largura_bubble + largura_avatar_reservada, altura_bubble)
-        self._area_bubble = QRect(x_bubble, 0, largura_bubble, altura_bubble)
-        self._x_bubble = x_bubble
-        self._largura_bubble = largura_bubble
-        self._largura_texto = largura_texto_final
-        self._altura_miniatura = altura_miniatura
+        # Avatar à esquerda (gaia/erro) empurra o balão para a direita; à
+        # direita (usuário), o balão fica em x=0. Ver `_desenhar_avatar`.
+        self._x_bubble = largura_avatar if self.alinhamento == "esquerda" else 0
+        self.resize(self._largura_bubble + largura_avatar, altura)
+        self._area_bubble = QRect(self._x_bubble, 0, self._largura_bubble, altura)
+
+    # ------------------------------------------------------------------
+    # Indicador que vira mensagem
+    def virar_mensagem(self, texto: str, imagem: QPixmap | None = None) -> None:
+        """O indicador passa a ser a mensagem, no mesmo lugar. Quem empilha
+        reposiciona em seguida com `assentar`."""
+        self.texto_completo = texto
+        self._imagem = imagem
+        self._hora_criacao = time.strftime("%H:%M")
+        self._mudar_forma(None)
+
+    def trocar_indicador(self, tipo: str) -> None:
+        self._mudar_forma(tipo)
+
+    def _mudar_forma(self, indicador: str | None) -> None:
+        self._forma_origem = self._rect_bubble()
+        self.indicador = indicador
+        self._nivel = self._nivel_alvo = 0.0
+        self._medir()
+        self._inicio_forma = time.monotonic()
+        self._timer_conteudo.start(PASSO_MS)
+
+    def _progresso_forma(self) -> float:
+        if self._forma_origem is None:
+            return 1.0
+        return _ease_out((time.monotonic() - self._inicio_forma) * 1000 / DURACAO_ANIM_MS)
+
+    def _rect_bubble(self) -> QRectF:
+        final = super()._rect_bubble()
+        if self._forma_origem is None:
+            return final
+        t = self._progresso_forma()
+        largura, altura = (
+            min(antes, depois) + (depois - min(antes, depois)) * t  # nunca maior que a janela, que já está no tamanho final
+            for antes, depois in (
+                (self._forma_origem.width(), final.width()), (self._forma_origem.height(), final.height()),
+            )
+        )
+        x = final.left() if self.alinhamento == "esquerda" else final.right() - largura
+        return QRectF(x, final.bottom() - altura, largura, altura)
+
+    def definir_nivel(self, nivel: float) -> None:
+        """Volume do microfone (0 a 1), só para a waveform do "Te ouvindo"."""
+        self._nivel_alvo = max(0.0, min(1.0, float(nivel)))
+
+    def _avancar_conteudo(self) -> None:
+        self._fase = (self._fase + PASSO_MS / DURACAO_ONDA_MS) % 1.0
+        self._nivel += (self._nivel_alvo - self._nivel) * 0.3
+        if self._forma_origem is not None and self._progresso_forma() >= 1.0:
+            self._forma_origem = None
+        if self._forma_origem is None and self.indicador is None:
+            self._timer_conteudo.stop()
+        self.update()
 
     def sizeHint(self):  # noqa: N802 - nome exigido pelo Qt
         return self.size()
+
+    @property
+    def _pode_fechar(self) -> bool:
+        return self._fechavel and self.indicador is None
 
     def _area_fechar(self) -> QRectF:
         """Área clicável do "×": o quadrado do canto superior direito do
@@ -556,7 +624,7 @@ class Bubble(_BolhaBase):
         super().leaveEvent(event)
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802 - nome exigido pelo Qt
-        self._definir_mouse_no_fechar(self._fechavel and self._area_fechar().contains(event.position()))
+        self._definir_mouse_no_fechar(self._pode_fechar and self._area_fechar().contains(event.position()))
         super().mouseMoveEvent(event)
 
     def _definir_mouse_no_fechar(self, valor: bool) -> None:
@@ -570,7 +638,7 @@ class Bubble(_BolhaBase):
         self.update()
 
     def mousePressEvent(self, event) -> None:
-        if self._fechavel and event.button() == Qt.MouseButton.LeftButton and self._area_fechar().contains(event.position()):
+        if self._pode_fechar and event.button() == Qt.MouseButton.LeftButton and self._area_fechar().contains(event.position()):
             self.fechar_solicitado.emit()
             event.accept()
             return
@@ -585,6 +653,13 @@ class Bubble(_BolhaBase):
     def _desenhar_conteudo(self, painter: QPainter) -> None:
         if self._tem_avatar:
             self._desenhar_avatar(painter)
+        if self._forma_origem is not None:
+            # O texto surge na segunda metade do crescimento, recortado pelo balão.
+            painter.setClipRect(self._rect_bubble())
+            painter.setOpacity(self._opacidade * max(0.0, self._progresso_forma() - 0.4) / 0.6)
+        if self.indicador is not None:
+            self._desenhar_indicador(painter)
+            return
 
         y_conteudo = PADDING_V
         if self._miniatura is not None:
@@ -621,7 +696,7 @@ class Bubble(_BolhaBase):
             QRectF(self._x_bubble + PADDING_H, y_rodape, self._largura_bubble - 2 * PADDING_H, ALTURA_RODAPE),
             Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, self._hora_criacao,
         )
-        if self._fechavel and self._mouse_em_cima:
+        if self._pode_fechar and self._mouse_em_cima:
             self._desenhar_fechar(painter)
 
     def _desenhar_fechar(self, painter: QPainter) -> None:
@@ -650,7 +725,7 @@ class Bubble(_BolhaBase):
         (`_avatar_pixmap` devolve `None` nesse caso) - nunca quebra por
         causa de um asset ausente."""
         x_avatar = 0.0 if self.alinhamento == "esquerda" else self._x_bubble + self._largura_bubble + GAP_AVATAR_BUBBLE
-        y_avatar = (self.height() - TAMANHO_AVATAR) / 2
+        y_avatar = self._rect_bubble().center().y() - TAMANHO_AVATAR / 2
         rect_avatar = QRectF(x_avatar, y_avatar, TAMANHO_AVATAR, TAMANHO_AVATAR)
 
         retrato = _avatar_pixmap() if self.remetente == "gaia" else None
@@ -701,76 +776,38 @@ class Bubble(_BolhaBase):
             Qt.AlignmentFlag.AlignCenter, "✦",
         )
 
-
-ALTURA_INDICADOR = 40
-_LARGURA_ANIMACAO_INDICADOR = 40  # reserva à direita pra waveform/reticências
-_LARGURA_MINIMA_INDICADOR = 70
-DURACAO_ONDA_MS = 900  # 1 ciclo completo da waveform discreta (doc, seção 8: "pode ter uma waveform discreta")
-
-
-class IndicadorVoz(_BolhaBase):
-    """Pequeno bubble/indicador de voz (doc, seção 8) - `tipo`: `"ouvindo"`
-    (`🎙 Te ouvindo...` + waveform discreta) ou `"processando"` (`✦` +
-    reticências pulsando, polimento 2026-09-06: "prefiro três pontos
-    animados a manter um texto grande como 'Pensando...'"). NUNCA vira
-    janela - mesmo widget pintado à mão dos bubbles normais, só mais
-    compacto e sem truncamento/"Ver completo" (texto sempre curto e
-    fixo). Largura por CONTEÚDO como `Bubble` (mede o texto de cada tipo,
-    já que "🎙 Te ouvindo..." precisa de bem mais espaço que só "✦")."""
-
-    TEXTOS = {"ouvindo": "🎙 Te ouvindo...", "processando": "✦"}
-
-    def __init__(self, tipo: str, parent=None):
-        super().__init__(estilo.FUNDO_1, 0.90, estilo.CRISTAL, 0.6, parent)
-        self.tipo = tipo
-        self.alinhamento = "centro"
-        self._fonte = QFont(self.font())
-        self._fonte.setPointSizeF(10.0)
-        fm = QFontMetrics(self._fonte)
-        texto = self.TEXTOS.get(tipo, "")
-        largura = PADDING_H + fm.horizontalAdvance(texto) + 6 + _LARGURA_ANIMACAO_INDICADOR + PADDING_H // 2
-        self.resize(max(_LARGURA_MINIMA_INDICADOR, largura), ALTURA_INDICADOR)
-        self._fase_onda = 0.0
-        self._timer_onda = QTimer(self)
-        self._timer_onda.timeout.connect(self._avancar_onda)
-        self._timer_onda.start(PASSO_MS)
-
-    def _avancar_onda(self) -> None:
-        self._fase_onda = (self._fase_onda + PASSO_MS / DURACAO_ONDA_MS) % 1.0
-        self.update()
-
-    def _desenhar_conteudo(self, painter: QPainter) -> None:
+    def _desenhar_indicador(self, painter: QPainter) -> None:
         painter.setFont(self._fonte)
         painter.setPen(QColor(estilo.TEXTO_PRINCIPAL))
-        texto = self.TEXTOS.get(self.tipo, "")
+        x = self._x_bubble + PADDING_H
         painter.drawText(
-            QRectF(PADDING_H, 0, self.width() - PADDING_H - _LARGURA_ANIMACAO_INDICADOR, self.height()),
-            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, texto,
+            QRectF(x, 0, self._largura_texto, self.height()),
+            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self.texto_exibido,
         )
-        if self.tipo == "ouvindo":
-            self._desenhar_waveform(painter)
+        x_animacao = x + self._largura_texto - LARGURA_ANIMACAO_INDICADOR
+        if self.indicador == "ouvindo":
+            self._desenhar_waveform(painter, x_animacao)
         else:
-            self._desenhar_reticencias_pulsando(painter)
+            self._desenhar_pontos(painter, x_animacao)
 
-    def _desenhar_waveform(self, painter: QPainter) -> None:
-        """3 barrinhas simples oscilando fora de fase - "discreta" de
-        propósito (doc), sem depender de nível de áudio real (não há
-        canal pra isso vindo da GAIA hoje, ver `docs/TODO.md`)."""
-        base_x = self.width() - _LARGURA_ANIMACAO_INDICADOR + 6
+    def _desenhar_waveform(self, painter: QPainter, x: float) -> None:
+        """Barras com a altura do volume do microfone (`definir_nivel`): em
+        silêncio ficam no mínimo, então a parada também informa."""
         centro_y = self.height() / 2
         caneta = QPen(QColor(estilo.CRISTAL), 3)
         caneta.setCapStyle(Qt.PenCapStyle.RoundCap)
         painter.setPen(caneta)
-        for i in range(3):
-            fase = (self._fase_onda + i * 0.33) % 1.0
-            altura_barra = 4 + 10 * abs(math.sin(fase * math.pi))
-            x = base_x + i * 8
-            painter.drawLine(int(x), int(centro_y - altura_barra / 2), int(x), int(centro_y + altura_barra / 2))
+        for i, peso in enumerate(PESOS_WAVEFORM):
+            balanco = 0.7 + 0.3 * math.sin(2 * math.pi * (self._fase + i * 0.23))
+            meia_altura = 1 + ALTURA_WAVEFORM / 2 * self._nivel * peso * balanco
+            cx = x + 3 + i * (LARGURA_ANIMACAO_INDICADOR - 6) / (len(PESOS_WAVEFORM) - 1)
+            painter.drawLine(QPointF(cx, centro_y - meia_altura), QPointF(cx, centro_y + meia_altura))
 
-    def _desenhar_reticencias_pulsando(self, painter: QPainter) -> None:
-        pontos_visiveis = 1 + int(self._fase_onda * 3) % 3
-        painter.setPen(QColor(estilo.DOURADO))
-        painter.drawText(
-            QRectF(self.width() - _LARGURA_ANIMACAO_INDICADOR + 4, 0, _LARGURA_ANIMACAO_INDICADOR - 8, self.height()),
-            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, "•" * pontos_visiveis,
-        )
+    def _desenhar_pontos(self, painter: QPainter, x: float) -> None:
+        painter.setPen(Qt.PenStyle.NoPen)
+        cor = QColor(estilo.DOURADO if self.remetente == "gaia" else estilo.CRISTAL)
+        for i in range(3):
+            pulso = 0.5 + 0.5 * math.sin(2 * math.pi * (self._fase - i * 0.18))
+            cor.setAlphaF(0.35 + 0.65 * pulso)
+            painter.setBrush(cor)
+            painter.drawEllipse(QPointF(x + 5 + i * (LARGURA_ANIMACAO_INDICADOR - 10) / 2, self.height() / 2 - 2 * pulso), 3.5, 3.5)

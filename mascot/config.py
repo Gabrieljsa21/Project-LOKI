@@ -83,6 +83,7 @@ MASCOT_PADRAO = {
     # modal e pra quem lê o valor.
     "bubble_timeout_segundos": 15,  # inatividade até a pilha de bubbles sumir (aplica na hora)
     "bubble_largura_texto": 380,  # largura máxima do TEXTO de um bubble, em px (aplica ao reiniciar)
+    "legenda_falas": True,  # avisos e lembretes falados também aparecem num balão (aplica na hora)
 }
 
 LIMITES_BUBBLE = {
