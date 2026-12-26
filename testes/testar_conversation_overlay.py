@@ -30,7 +30,7 @@ from mascot.conversation_overlay import bubble as bubble_module
 from mascot.conversation_overlay import estilo as estilo_module
 from mascot.conversation_overlay import input_bar as input_bar_module
 from mascot.conversation_overlay import positioning
-from mascot.conversation_overlay.bubble import Bubble, IndicadorVoz
+from mascot.conversation_overlay.bubble import Bubble
 from mascot.conversation_overlay.bubble_stack import LIMITE_HISTORICO, MAXIMO_BUBBLES_VISIVEIS, BubbleStack
 from mascot.conversation_overlay.conversation_controller import ConversationController
 from mascot.safety import SafetyController
@@ -247,12 +247,47 @@ from PySide6.QtCore import QPointF  # noqa: E402
 bubble_longo.mousePressEvent(_EventoFalso(QPointF(bubble_longo._x_bubble + 10, bubble_longo.height() - 5)))
 checar("clicar na área de 'Ver completo' emite expandir_solicitado", sinal_expandir == [True])
 
-indicador = IndicadorVoz("ouvindo")
-checar("IndicadorVoz nasce com o texto certo pro tipo 'ouvindo'", "Te ouvindo" in indicador.TEXTOS["ouvindo"])
-checar(
-    "'processando' vira só o símbolo da GAIA + reticências animadas (polimento 2026-09-06, doc: 'prefiro três pontos animados a Pensando...')",
-    indicador.TEXTOS["processando"] == "✦",
-)
+# ----------------------------------------------------------------------
+# Indicador e mensagem são o mesmo Bubble (0.7.0)
+ouvindo = Bubble("usuario", indicador="ouvindo", fechavel=True)
+checar("indicador 'ouvindo' nasce do lado do usuário, com o rótulo", ouvindo.alinhamento == "direita" and ouvindo.texto_exibido == "Te ouvindo")
+checar("indicador não tem '×' nem 'Ver completo'", not ouvindo._pode_fechar and not ouvindo._truncado)
+pensando = Bubble("gaia", indicador="processando")
+checar("'processando' são só os três pontos, no lado dela", pensando.texto_exibido == "" and pensando.alinhamento == "esquerda")
+checar("indicador cabe no envelope de largura", max(ouvindo.width(), pensando.width()) <= bubble_module.LARGURA_PADRAO)
+
+ouvindo.definir_nivel(5)
+for _ in range(40):  # até 2 s: o primeiro ciclo é lento em máquina carregada
+    bombear(0.05)
+    if ouvindo._nivel > 0.95:
+        break
+checar("a waveform segue o nível do microfone, limitado a 1", 0.9 < ouvindo._nivel <= 1.0, ouvindo._nivel)
+ouvindo.definir_nivel(0)
+bombear(0.4)
+checar("em silêncio as barras descem", ouvindo._nivel < 0.1, ouvindo._nivel)
+
+for bolha, texto in ((ouvindo, "Que horas são?"), (pensando, texto_longo)):
+    antes = bolha._rect_bubble()
+    direita = bolha.alinhamento == "direita"
+    bolha.virar_mensagem(texto)
+    inicio, janela_nova = bolha._rect_bubble(), bolha.rect()
+    checar(
+        f"[{bolha.remetente}] começa do tamanho do indicador, preso na base e no avatar",
+        abs(inicio.width() - min(antes.width(), bolha._largura_bubble)) < 12 and abs(inicio.bottom() - janela_nova.height()) < 1
+        and (abs(inicio.right() - bolha._largura_bubble) < 1 if direita else inicio.left() == bolha._x_bubble),
+        (antes, inicio, janela_nova),
+    )
+    maior = 0.0
+    for _ in range(12):
+        bombear(0.03)
+        checar_dentro = janela_nova.toRectF().adjusted(-0.5, -0.5, 0.5, 0.5).contains(bolha._rect_bubble())
+        maior = max(maior, bolha._rect_bubble().width())
+        if not checar_dentro:
+            break
+    checar(f"[{bolha.remetente}] nunca passa da janela enquanto cresce", checar_dentro)
+    checar(f"[{bolha.remetente}] termina no tamanho final e para o timer", maior == bolha._largura_bubble and not bolha._timer_conteudo.isActive())
+novo = Bubble("gaia", texto_longo)
+checar("indicador transformado fica igual a uma mensagem criada do zero", (pensando.size(), pensando.texto_exibido) == (novo.size(), novo.texto_exibido))
 
 # ----------------------------------------------------------------------
 # BubbleStack - limite de 2-3 visíveis, indicador de voz é singleton
@@ -268,22 +303,37 @@ checar(f"pilha nunca guarda mais que {MAXIMO_BUBBLES_VISIVEIS} bubbles", len(pil
 checar("a mais NOVA sobrevive (mensagens antigas saem primeiro)", pilha._bubbles[-1].texto_completo == "mensagem 4")
 
 pilha.mostrar_indicador_voz("ouvindo")
-checar("indicador de voz é criado", pilha._indicador_voz is not None and pilha._indicador_voz.tipo == "ouvindo")
+checar("indicador de voz é criado", pilha._indicador_voz is not None and pilha._indicador_voz.indicador == "ouvindo")
 pilha.mostrar_indicador_voz("processando")
-checar("mostrar de novo SUBSTITUI o indicador (nunca acumula 2)", pilha._indicador_voz.tipo == "processando")
+checar("mostrar de novo SUBSTITUI o indicador (nunca acumula 2)", pilha._indicador_voz.indicador == "processando")
+pensando_na_pilha = pilha._indicador_voz
+pilha.mostrar_indicador_voz("processando")
+checar("repetir o mesmo indicador não recria nada", pilha._indicador_voz is pensando_na_pilha)
 
 pilha.adicionar_mensagem("gaia", "resposta chegou")
 checar("uma mensagem nova encerra o indicador de voz sozinha", pilha._indicador_voz is None)
+checar("o indicador VIRA a resposta (mesmo objeto, no lugar)", pilha._bubbles[-1] is pensando_na_pilha)
 checar(
-    "bubble que SUBSTITUI o indicador de voz entra sem deslizamento (só fade 'no lugar', doc: 'sem destruir um widget e fazer outro aparecer abruptamente')",
-    pilha._bubbles[-1]._deslocamento_atual == 0,
+    "a resposta já nasce assentada na base da pilha",
+    pilha._bubbles[-1].y() + pilha._bubbles[-1].height() == pilha._regiao_efetiva()[1] and pilha._bubbles[-1]._opacidade == 1.0,
 )
 
+pilha.mostrar_indicador_voz("ouvindo")
+falando = pilha._indicador_voz
+pilha.mostrar_indicador_voz("transcrevendo")
+checar("'Te ouvindo' vira 'Transcrevendo' no mesmo balão", pilha._indicador_voz is falando and falando.texto_exibido == "Transcrevendo")
+pilha.adicionar_mensagem("gaia", "aviso no meio da fala")
+checar("mensagem do outro lado não derruba o indicador de quem está falando", pilha._indicador_voz is falando)
 pilha.adicionar_mensagem("usuario", "obrigada")
-checar(
-    "bubble normal (sem indicador antes) continua com o deslizamento padrão de entrada",
-    pilha._bubbles[-1]._deslocamento_atual == bubble_module.DESLOCAMENTO_ENTRADA_PX,
-)
+checar("'Transcrevendo' vira o texto falado", pilha._bubbles[-1] is falando and falando.texto_exibido == "obrigada")
+checar("depois de virar mensagem, o balão ganha o '×'", falando._pode_fechar)
+
+pilha._timer_inatividade.stop()
+pilha.definir_falando(True)
+pilha.adicionar_mensagem("gaia", "texto que ela ainda está falando")
+checar("enquanto ela fala, a inatividade não conta", not pilha._timer_inatividade.isActive())
+pilha.definir_falando(False)
+checar("terminou de falar, volta a contar", pilha._timer_inatividade.isActive())
 
 expandidos = []
 pilha.expandir_solicitado.connect(lambda texto: expandidos.append(texto))
@@ -494,6 +544,65 @@ checar("alternar() durante 'ouvindo' NÃO fecha a conversa (só focaria o input)
 
 conversa.notificar_estado_semantico("idle")
 checar("estado semântico 'idle' encerra o indicador de voz e volta pra 'ativo'", conversa.estado == "ativo")
+conversa.sair()
+
+# Conversa aberta pela voz (sem ninguém clicar nela)
+conversa.notificar_estado_semantico("listening")
+conversa.notificar_estado_semantico("idle")
+checar("ouviu e não virou nada: a conversa fecha sozinha", conversa.estado == "idle" and safety.autonomia_permitida)
+conversa.notificar_estado_semantico("listening")
+conversa._input._campo.setPlainText("rascunho")
+conversa.notificar_estado_semantico("idle")
+checar("com rascunho no campo, continua aberta", conversa.esta_ativo)
+conversa._input._campo.setPlainText("")
+conversa.sair()
+
+for estado in ("listening", "transcribing"):
+    conversa.notificar_estado_semantico(estado)
+conversa.receber_mensagem_usuario_externa("que horas são?")
+conversa.notificar_estado_semantico("thinking")
+conversa.receber_resposta("São dez horas.")
+conversa.notificar_estado_semantico("speaking")
+checar(
+    "turno de voz inteiro: um balão para a pergunta e um para a resposta",
+    [(b.remetente, b.texto_completo) for b in conversa._bubbles._bubbles] == [("usuario", "que horas são?"), ("gaia", "São dez horas.")]
+    and conversa._bubbles._indicador_voz is None,
+)
+checar("com ela falando, nada some por inatividade", not conversa._bubbles._timer_inatividade.isActive())
+conversa.notificar_estado_semantico("idle")
+checar("acabou a fala: a inatividade volta a contar", conversa._bubbles._timer_inatividade.isActive())
+conversa._bubbles.esconder_por_inatividade()
+checar("balões somem e a conversa que a voz abriu fecha junto", conversa.estado == "idle" and safety.autonomia_permitida)
+
+conversa.receber_mensagem_usuario_externa("pergunta do Painel")
+checar("pergunta feita por fora abre a conversa antes de ela pensar", conversa.esta_ativo and len(conversa._bubbles._bubbles) == 1)
+conversa.notificar_estado_semantico("thinking")
+conversa.receber_resposta("  ")
+checar("resposta vazia só tira os três pontos", conversa._bubbles._indicador_voz is None and len(conversa._bubbles._bubbles) == 1)
+conversa.sair()
+
+# Legenda: fala que não é resposta
+conversa.mostrar_legenda("Seu alarme tocou.")
+checar(
+    "legenda fora da conversa: só o balão, sem o campo de digitar",
+    conversa.estado == "idle" and not conversa._bubbles.esta_vazia and safety.autonomia_permitida is False,
+)
+conversa._bubbles.fechar_bubble(conversa._bubbles._bubbles[0])
+checar("fechou a legenda no '×': a autonomia volta", safety.autonomia_permitida is True)
+conversa.mostrar_legenda("Outro aviso.")
+conversa.fechar_imediato()
+checar("arrastar a personagem tira a legenda na hora", conversa._bubbles.esta_vazia and safety.autonomia_permitida is True)
+conversa.mostrar_legenda(texto_longo)
+conversa._bubbles._bubbles[0].expandir_solicitado.emit()
+checar("'Ver completo' da legenda abre a conversa com o histórico", conversa.esta_ativo and conversa._bubbles.historico_ativo)
+conversa.sair()
+checar("sair depois disso libera tudo", safety.autonomia_permitida is True and conversa._bubbles.esta_vazia)
+conversa.mostrar_legenda("Terceiro aviso.")
+conversa.entrar()
+conversa.mostrar_legenda("Quarto aviso.")
+checar("com a conversa aberta, a legenda entra nela", len(conversa._bubbles._bubbles) == 2 and conversa._input.isVisible())
+conversa.fechar_imediato()
+conversa.entrar()
 
 conversa._ao_enviar_texto({"texto": "oi Gala", "imagem_preview": None, "imagem_base64": None, "imagem_mime": None})
 conversa.receber_resposta("oi! como posso ajudar?")
@@ -555,6 +664,7 @@ conversa._ao_enviar_texto({"texto": "segredo-enviado", "imagem_preview": None, "
 conversa.receber_mensagem_usuario_externa("segredo-falado")
 conversa.receber_resposta("segredo-recebido")
 conversa.receber_erro("segredo-erro")
+conversa.mostrar_legenda("segredo-legenda")
 conversa.fechar_imediato()
 logger_mascot.removeHandler(coletor)
 logger_mascot.setLevel(nivel_anterior)
@@ -775,6 +885,27 @@ checar(
 )
 
 mascot_app.conversation.fechar_imediato()
+
+# Eventos novos pelo caminho real (0.7.0)
+mascot_app.config_mascot["legenda_falas"] = True
+mascot_app._processar_evento_gaia(mascot_events_module.evento_state_changed("listening"))
+mascot_app._processar_evento_gaia(mascot_events_module.evento_audio_level(0.8))
+checar("audio_level chega na waveform", mascot_app.conversation._bubbles._indicador_voz._nivel_alvo == 0.8)
+mascot_app._processar_evento_gaia(mascot_events_module.evento_state_changed("idle"))
+mascot_app._processar_evento_gaia(mascot_events_module.evento_audio_level(0.8))  # atrasado, sem indicador: não quebra
+
+legenda = mascot_events_module.evento_caption("Reunião em dez minutos.")
+pilha_app = mascot_app.conversation._bubbles
+mascot_app._processar_evento_gaia(legenda)
+checar("caption vira balão", [b.texto_completo for b in pilha_app._bubbles] == ["Reunião em dez minutos."])
+mascot_app.conversation.fechar_imediato()
+platform_windows.deve_pausar_autonomia = lambda: True
+mascot_app._processar_evento_gaia(legenda)
+checar("em tela cheia a legenda não aparece", pilha_app.esta_vazia)
+platform_windows.deve_pausar_autonomia = lambda: False
+mascot_app.config_mascot["legenda_falas"] = False
+mascot_app._processar_evento_gaia(legenda)
+checar("com 'Legendas' desligado, não aparece", pilha_app.esta_vazia)
 mascot_app.controller.parar()
 
 print()

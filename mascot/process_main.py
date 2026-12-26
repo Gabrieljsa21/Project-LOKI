@@ -70,7 +70,7 @@ from PySide6.QtGui import QAction, QActionGroup, QIcon
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from core import mascot_events
-from mascot import config
+from mascot import config, platform_windows
 from mascot.animacao_menu import preencher_menu_forcar_animacao
 from mascot.animation_controller import AnimationController
 from mascot.asset_repository import AssetRepository
@@ -278,6 +278,8 @@ class MascotApp:
         bridge.evento_recebido.connect(self._processar_evento_gaia)
         bridge.cliente_conectado.connect(self._cancelar_watchdog_orfao)
         bridge.cliente_desconectado.connect(self._agendar_watchdog_orfao)
+        # Sem a GAIA não chega o "idle": o indicador e a pausa da fala ficariam presos.
+        bridge.cliente_desconectado.connect(lambda: self.conversation.notificar_estado_semantico("idle"))
         self._agendar_watchdog_orfao(TIMEOUT_PRIMEIRA_CONEXAO_MS)
 
         # heartbeat é o Mascot quem manda (plano, seção 8.3) - só ele sabe
@@ -339,6 +341,13 @@ class MascotApp:
         elif tipo == "user_message":
             self.conversation_service.receber_mensagem_usuario(mensagem)
             self.conversation.receber_mensagem_usuario_externa(mensagem.get("text", ""))
+        elif tipo == "audio_level":
+            self.conversation.definir_nivel_audio(mensagem.get("level", 0.0))
+        elif tipo == "caption":
+            # Nada aparece com a personagem escondida nem por cima de jogo em tela cheia.
+            if (self.config_mascot["legenda_falas"] and self.window.isVisible()
+                    and not platform_windows.deve_pausar_autonomia()):
+                self.conversation.mostrar_legenda(mensagem.get("text", ""))
         elif tipo == "tray_action":
             self.executar_acao_bandeja(mensagem.get("action"))
         elif tipo == "settings_requested":

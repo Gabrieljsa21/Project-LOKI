@@ -28,13 +28,6 @@ clara do que o idle sentado.
 
 ## Conversation Overlay (Bubble Mode)
 
-### Waveform do indicador "Te ouvindo" é decorativa
-
-**Prioridade**: Baixa
-**Complexidade**: Média
-**Status**: as 3 barras oscilam por tempo, não por volume. Depende de um
-canal de nível de áudio da GAIA para o Mascot, que ainda não existe.
-
 ### Arrastar um bubble sozinho
 
 **Prioridade**: Baixa
@@ -42,20 +35,13 @@ canal de nível de áudio da GAIA para o Mascot, que ainda não existe.
 **Status**: fechar um só já existe (0.6.0). Falta decidir o que acontece com
 o bubble arrastado quando chega mensagem nova ou o tempo de inatividade acaba.
 
-### Streaming real de texto
+### Avisos da Caixa no avatar (`notice`)
 
 **Prioridade**: Baixa
-**Complexidade**: Alta
-**Status**: depende da GAIA, que manda `assistant_message` sempre inteira
-(`final=True`). Quando houver streaming, atualizar o mesmo `Bubble` em vez de
-criar um por pedaço.
-
-### "Morph" indicador para resposta é uma aproximação
-
-**Prioridade**: Baixa
-**Complexidade**: Média
-**Status**: `IndicadorVoz` e `Bubble` são widgets diferentes; a troca é um
-fade no lugar. A solução de verdade é uma classe única com dois modos.
+**Complexidade**: Baixa
+**Status**: decisão do usuário. Aviso falado já aparece como legenda (0.7.0).
+Falta dizer se algum aviso só escrito da Caixa de Avisos da GAIA também deve
+aparecer nela, e de quais categorias.
 
 ## Roadmap de comportamentos
 

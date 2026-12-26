@@ -107,8 +107,7 @@ def cabe(regiao: QRect, largura: int, altura: int) -> bool:
 def eixo_perpendicular(eixo: str, regiao: QRect, janela, largura: int) -> int:
     """Coordenada no eixo PERPENDICULAR ao empilhamento - `x` pro layout
     `"vertical"` (centralizado na GAIA, clampado dentro da região - cada
-    item pode ter sua PRÓPRIA largura, ex.: `IndicadorVoz` é mais estreito
-    que `Bubble`) ou `x` pro layout lateral (encostado na borda da região
+    item pode ter sua PRÓPRIA largura, a largura do `Bubble` segue o conteúdo) ou `x` pro layout lateral (encostado na borda da região
     mais perto da GAIA, nunca centralizado - é assim que bubble/composer
     de larguras diferentes ficam alinhados "grudados" nela, não soltos no
     meio da coluna)."""
@@ -157,8 +156,8 @@ def escolher_layout_conversa(
     Devolve `{"eixo", "composer_pos", "bubbles_regiao", "bubbles_y_base"}`
     - `bubbles_y_base` é a borda (mais perto da GAIA) de onde `BubbleStack`
     empilha PRA CIMA; `bubbles_regiao` é a faixa onde cada bubble calcula
-    seu PRÓPRIO eixo perpendicular (larguras diferentes entre `Bubble`/
-    `IndicadorVoz` ficam igualmente "grudadas" na GAIA, ver
+    seu PRÓPRIO eixo perpendicular (larguras diferentes entre bubbles
+    ficam igualmente "grudadas" na GAIA, ver
     `eixo_perpendicular`)."""
     regioes = regioes_candidatas(janela, margem)
 

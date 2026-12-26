@@ -244,7 +244,7 @@ estilo.py` - deliberadamente separada da paleta preta/dourada do
 `companion_style.py`, usada só pelo painel tradicional).
 
 **Camadas do pacote** (nomes sugeridos pelo próprio pedido):
-`bubble.py` (`Bubble`/`IndicadorVoz` - pintados à mão, mesma técnica de
+`bubble.py` (`Bubble`, mensagem ou indicador - pintado à mão, mesma técnica de
 `menu_sao.py::_CirculoMenu`/`halo.py`, cada um sua PRÓPRIA janela
 top-level como `CompanionPanel`/`MenuSAO` - necessário pra `move(x, y)`
 valer em coordenadas absolutas de tela, já que `BubbleStack` reposiciona
@@ -301,8 +301,8 @@ completo.
 
 **Voz** (`ConversationController.notificar_estado_semantico`, chamado em
 CIMA do MESMO `state_changed` que já existia, sem protocolo novo):
-"listening"/"transcribing"/"thinking" mostram um indicador compacto
-("🎙 Te ouvindo..."/"✦ Deixa comigo..."), ATIVANDO a conversa sozinha se
+"listening"/"transcribing"/"thinking" mostram o indicador
+("Te ouvindo", "Transcrevendo" ou três pontos), ATIVANDO a conversa sozinha se
 ela ainda não estava ativa (sem roubar foco de teclado - o usuário pode
 só estar falando, sem olhar pro teclado).
 
@@ -325,10 +325,8 @@ separado. `run.py::_processar_chat_mascot_async` chama o MESMO
 QUALQUER turno (não só voz) - por isso o indicador "✦ Deixa comigo..."
 já aparece pra mensagens de TEXTO também, sem precisar de protocolo novo
 (`ConversationController.notificar_estado_semantico` já escutava isso
-pensando só em voz). Sem streaming de verdade hoje (`evento_assistant_
-message` sempre com `id` novo e `final=True`, confirmado lendo `run.py`)
-- o fluxo é sempre "Pensando..." -> texto completo de uma vez, nunca
-atualização incremental do mesmo bubble.
+pensando só em voz). A resposta chega sempre inteira, por decisão
+da GAIA (`docs/ARQUITETURA.md` dela, "Resposta em texto antes da voz").
 
 **Erro de envio** (2026-09-06) - falha LOCAL (bridge indisponível/GAIA
 desconectada, nunca vai existir uma resposta pra esse turno) agora tem
@@ -465,22 +463,12 @@ testes"), só as constantes de espaçamento (`GAP_ENTRE_ELEMENTOS`
 - **Indicador "processando" virou só `✦` + reticências** (antes "✦ Deixa
   comigo...") - "prefiro três pontos animados a manter um texto grande".
   Reticências trocaram de `.` pra `•`.
-- **"Morph" aproximado indicador->resposta** (`Bubble.entrar(...,
-  deslizar=False)`, `BubbleStack.adicionar_mensagem` rastreia se HAVIA
-  indicador ativo) - são objetos Qt DIFERENTES (não dá pra transformar
-  um no outro de verdade sem unificar as classes, decisão consciente de
-  não fazer isso agora) - a aproximação é o bubble de resposta entrar SEM
-  o deslizamento padrão, só fade "no lugar", em vez de destruir+recriar
-  com o slide normal.
 - **Composer com ícone único** (`InputBar`) - o botão de histórico (🕘)
   virou `✦` (MESMO glifo dourado da assinatura da GAIA) - resolve
   "histórico" e "identidade visual" com UM ícone só, nunca uma barra de
   ferramentas permanente.
-- **Deliberadamente NÃO implementado** (pedido explícito do usuário,
-  ambos opcionais no próprio doc): cauda de speech-bubble (ficou só com
-  o símbolo `✦`) e "morph" de verdade via unificação de classes (a
-  aproximação acima já entrega a sensação sem a complexidade de fundir
-  `IndicadorVoz`/`Bubble`). **Nunca foi adicionado um painel/fundo por
+- **Deliberadamente NÃO implementado** (opcional no próprio doc): cauda
+  de speech-bubble (ficou só com o símbolo `✦`). **Nunca foi adicionado um painel/fundo por
   trás de bubbles+composer** - cada um continua sendo uma janela
   independente flutuando sobre o desktop, exatamente como o usuário
   pediu pra nunca mudar ("isso simplesmente recriaria o CompanionPanel
@@ -528,10 +516,7 @@ O bubble da GAIA ganhou um retrato de verdade no cabeçalho da assinatura (`asse
 
 **Deixado para depois** (ver `TODO.md`): configurações do Bubble Mode
 (timeout de inatividade, largura máxima, desligar bubbles inteiro) ainda
-não estão no modal de Configurações; a waveform do indicador "ouvindo" é
-decorativa (sem nível de áudio real, não existe esse canal vindo da
-GAIA hoje); um bubble individual não pode ser arrastado; sem streaming real de texto (o backend não manda
-resposta em pedaços hoje).
+não estão no modal de Configurações; um bubble individual não pode ser arrastado.
 
 **Fechar um bubble sozinho e indicador de voz no histórico (2026-12-24):**
 
@@ -544,6 +529,27 @@ resposta em pedaços hoje).
   modo reexibe a pilha normal por cima do histórico, no mesmo lugar.
 - O timer de inatividade nunca corre com o indicador na tela e volta a contar
   quando ele termina, com ou sem mensagem.
+
+**Indicador e mensagem são o mesmo `Bubble` (0.7.0):**
+
+- `Bubble(indicador=...)` nasce no lado de quem vai falar: "ouvindo" e
+  "transcrevendo" no do usuário, "processando" no dela. `virar_mensagem` troca o
+  conteúdo do mesmo objeto. Mensagem do outro lado não encerra o indicador.
+- A janela vai ao tamanho final de uma vez e só o balão pintado cresce, em
+  220 ms, preso na base e no lado do avatar. Redimensionar a janela a cada
+  quadro faria o Windows compor quadros antigos, o mesmo defeito dos bubbles
+  "duplicados" acima.
+- A waveform usa o `audio_level` da GAIA. Em silêncio as barras ficam no mínimo:
+  uma animação por tempo diria que ela ouve mesmo com o microfone mudo.
+- O texto chega antes da voz, então a inatividade não conta enquanto o estado é
+  "speaking". Sem a GAIA (`cliente_desconectado`), o estado volta a "idle".
+- Conversa que a voz abriu sozinha fecha quando os balões somem. Escrever nela
+  ou abri-la de propósito cancela isso.
+
+**Legenda (`caption`, 0.7.0):** aviso falado vira um bubble comum e entra no
+histórico. Fora de uma conversa aparece sem o campo de digitar e segura a
+autonomia com motivo próprio (`legenda`) até a pilha esvaziar. "Ver completo"
+abre a conversa, porque é nela que está o botão que fecha o histórico.
 
 ## Gesture Wheel (`mascot/gesture_wheel.py`)
 

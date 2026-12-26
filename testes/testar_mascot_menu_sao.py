@@ -328,6 +328,14 @@ checar("mascot_app ainda não tem modal de configurações construído", mascot_
 menu._abrir_configuracoes()
 checar("'Configurações' constrói o modal (instância única em MascotApp)", mascot_app._modal_configuracoes is not None)
 checar("modal de configurações fica visível", mascot_app._modal_configuracoes.isVisible())
+from mascot.qt_widgets import Switch  # noqa: E402
+
+_rotulos = [s.text() for s in mascot_app._modal_configuracoes.findChildren(Switch)]
+checar(
+    "interruptores que tinham sumido da aba voltaram, e há o de legendas",
+    all(any(r.startswith(nome) for r in _rotulos) for nome in ("Clique-através quando ociosa", "Movimento reduzido", "Legendas")),
+    _rotulos,
+)
 checar(
     "configurações têm as cinco abas principais (sem emoji, achado ao vivo 2026-09-04: 'os icones sao inuteis')",
     [mascot_app._modal_configuracoes._abas.tabText(i) for i in range(mascot_app._modal_configuracoes._abas.count())]

@@ -10,11 +10,10 @@ Só tem construtor/validação pros eventos que já têm consumidor real hoje
 (handshake, `ready`, `heartbeat`, `state_changed`, `shutdown`, e desde o
 CompanionPanel MVP 2026-09-01: `chat_submitted`, `stop_speaking_requested`,
 `voice_toggle_requested`, `assistant_message`; desde 2026-09-03:
-`settings_requested`, pro modal de configurações nativo do Mascot) - o
-resto da tabela do plano
-(seção 8.2/8.3: `user_message` ecoado de outros canais, `emotion_changed`
-separado, `playback_started`/`audio_level`/`playback_finished`, `caption`,
-`notice`, `mascot_clicked`) segue sem construtor de propósito, mesmo
+`settings_requested`, pro modal de configurações nativo do Mascot; desde
+2026-12-26: `audio_level` e `caption`) - o resto da tabela do plano
+(seção 8.2/8.3: `emotion_changed` separado, `playback_started`/
+`playback_finished`, `notice`, `mascot_clicked`) segue sem construtor de propósito, mesmo
 raciocínio de "assets reais antes de arquitetura imaginária" aplicado a
 protocolo - `mascot_clicked` nem precisa cruzar o pipe (clique já é local
 ao subprocesso, ver `MascotWindow.clicada`), e emoção viaja dentro de
@@ -171,6 +170,18 @@ def evento_assistant_message(id: str, text: str, emotion: str = "neutro", final:
     if turn_id is not None:
         evento["turn_id"] = turn_id
     return evento
+
+
+def evento_audio_level(level: float) -> dict:
+    """GAIA -> Mascot: volume do microfone (0 a 1) enquanto o estado é
+    `listening`, para as barras do "Te ouvindo" seguirem a voz de verdade."""
+    return {"type": "audio_level", "level": round(max(0.0, min(1.0, float(level))), 2)}
+
+
+def evento_caption(text: str) -> dict:
+    """GAIA -> Mascot: legenda de uma fala que não é resposta (aviso, lembrete,
+    alarme), mostrada num balão mesmo sem conversa aberta."""
+    return {"type": "caption", "text": text}
 
 
 def validar_envelope(mensagem: object) -> str:
