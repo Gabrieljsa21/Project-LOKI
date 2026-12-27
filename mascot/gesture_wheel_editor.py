@@ -58,7 +58,7 @@ from mascot.gesture_wheel import (
 )
 from mascot.qt_widgets import (
     BG_COLOR, BORDA_SUTIL, GAIA_GOLD, HIGHLIGHT_COLOR, SURFACE_COLOR, TEXT_COLOR, TEXT_DIM,
-    CheckboxQuadrado, FONTE_BASE, cor_com_alpha, confirmar_acao, criar_botao,
+    CheckboxQuadrado, FONTE_BASE, Fluxo, cor_com_alpha, confirmar_acao, criar_botao,
     criar_descricao, criar_frame_item, criar_lineedit, criar_spinbox, criar_titulo_secao,
 )
 
@@ -271,9 +271,8 @@ class EditorGestureWheel(QWidget):
         ))
         return banner
 
-    def _montar_pills(self) -> QHBoxLayout:
-        linha = QHBoxLayout()
-        linha.setSpacing(6)
+    def _montar_pills(self) -> Fluxo:
+        linha = Fluxo()   # a pill que não cabe na largura desce para a linha de baixo
         # Sem QButtonGroup exclusivo (2026-09-06, removido) - o estado
         # "marcado" de cada pill é 100% gerido à mão por
         # `_atualizar_pills_checked` (precisa disso desde que "Outras"
@@ -321,7 +320,6 @@ class EditorGestureWheel(QWidget):
                 pill.clicked.connect(lambda _=False, c=categoria: self._selecionar_categoria(c))
             self._botoes_pill[categoria] = pill
             linha.addWidget(pill)
-        linha.addStretch(1)
         self._atualizar_pills_checked()
         return linha
 
