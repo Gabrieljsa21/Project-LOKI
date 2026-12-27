@@ -14,11 +14,11 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QCursor, QFont, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer
+from PySide6.QtGui import QColor, QCursor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QApplication, QWidget
 
-from mascot import state_catalog
+from mascot import dica, state_catalog
 from mascot.animacao_menu import ids_animacoes_validas
 from mascot.qt_widgets import criar_lineedit
 
@@ -30,6 +30,7 @@ MARGEM_TELA = 22.0
 RAIO_BOTAO = 31.0
 LARGURA_PLACA = 100.0
 ALTURA_PLACA = 22.0
+MARGEM_PLACA = 4.0   # entre a borda da placa e o rótulo
 CAMINHO_CONFIG = Path(__file__).resolve().parents[1] / "data" / "gesture_wheel.json"
 
 
@@ -235,6 +236,18 @@ _ROTULOS_ESPECIAIS = {
     "leque-esnobe_para_neutra": "Ficar Neutra",
     "leque_neutra_para_esnobe": "Ficar Esnobe",
 }
+
+
+def _fonte_rotulo() -> QFont:
+    fonte = QFont(QApplication.font())
+    fonte.setPointSize(7)
+    fonte.setWeight(QFont.Weight.DemiBold)
+    return fonte
+
+
+def rotulo_na_placa(rotulo: str) -> str:
+    """O rótulo como cabe na placa da roda; o inteiro sai no balão do hover."""
+    return QFontMetricsF(_fonte_rotulo()).elidedText(rotulo, Qt.TextElideMode.ElideRight, LARGURA_PLACA - 2 * MARGEM_PLACA)
 
 
 def rotulo_animacao(animation_id: str) -> str:
@@ -473,6 +486,7 @@ class GestureWheel(QWidget):
         self._aberta = False
         self._timer.stop()
         self.hide()
+        dica.esconder()
         self._hover = -1
         if self._campo_filtro is not None:
             self._campo_filtro.hide()
@@ -546,7 +560,23 @@ class GestureWheel(QWidget):
         if novo != self._hover:
             self._hover = novo
             self.setCursor(Qt.CursorShape.PointingHandCursor if novo >= 0 else Qt.CursorShape.ArrowCursor)
+            self._mostrar_rotulo_inteiro()
             self.update()
+
+    def _retangulo_placa(self, indice: int) -> QRectF:
+        hover = indice == self._hover
+        centro = self._centro_item(indice, 6.0 if hover else 0.0)
+        raio = RAIO_BOTAO + (3.0 if hover else 0.0)
+        return QRectF(centro.x() - LARGURA_PLACA / 2.0, centro.y() + raio - 2.0, LARGURA_PLACA, ALTURA_PLACA)
+
+    def _mostrar_rotulo_inteiro(self) -> None:
+        """Rótulo que saiu com reticências aparece inteiro no balão da ação em destaque."""
+        item = self._itens_visiveis[self._hover] if self._hover >= 0 else None
+        if item is None or rotulo_na_placa(item.rotulo) == item.rotulo:
+            dica.esconder()
+            return
+        placa = self._retangulo_placa(self._hover).toRect()
+        dica.mostrar(item.rotulo, placa.translated(self.mapToGlobal(QPoint(0, 0))))
 
     def mousePressEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.RightButton:
@@ -736,21 +766,13 @@ class GestureWheel(QWidget):
                 painter.setPen(QColor("#FFF1BD") if hover else QColor("#EAF8FF"))
                 painter.drawText(conteudo, Qt.AlignmentFlag.AlignCenter, item.glifo)
 
-            placa = QRectF(
-                centro.x() - LARGURA_PLACA / 2.0,
-                centro.y() + raio - 2.0,
-                LARGURA_PLACA,
-                ALTURA_PLACA,
-            )
+            placa = self._retangulo_placa(indice)
             painter.setPen(QPen(QColor("#E8C878") if hover else QColor(5, 9, 13), 1.5))
             painter.setBrush(QColor(10, 17, 23, 242))
             painter.drawRoundedRect(placa, 3.0, 3.0)
             painter.setPen(QColor("#FFF1BD") if hover else QColor("#F0F5F7"))
-            fonte_rotulo = QFont(painter.font())
-            fonte_rotulo.setPointSize(7)
-            fonte_rotulo.setWeight(QFont.Weight.DemiBold)
-            painter.setFont(fonte_rotulo)
-            painter.drawText(placa.adjusted(4, 1, -4, -1), Qt.AlignmentFlag.AlignCenter, item.rotulo)
+            painter.setFont(_fonte_rotulo())
+            painter.drawText(placa.adjusted(MARGEM_PLACA, 1, -MARGEM_PLACA, -1), Qt.AlignmentFlag.AlignCenter, rotulo_na_placa(item.rotulo))
         if len(self._paginas) > 1:
             texto_pagina = f"Página {self._indice_pagina + 1}/{len(self._paginas)}  ·  role para trocar"
             fonte = QFont(painter.font())

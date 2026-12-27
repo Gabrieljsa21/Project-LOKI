@@ -48,6 +48,7 @@ os +70px novos são exatamente `LARGURA_AVATAR_AREA`, pra o avatar não
 from __future__ import annotations
 
 import math
+import re
 import time
 from pathlib import Path
 
@@ -64,6 +65,7 @@ GAP_AVATAR_BUBBLE = 10  # respiro entre o avatar e a borda do balão
 LARGURA_AVATAR_AREA = TAMANHO_AVATAR + GAP_AVATAR_BUBBLE  # reserva total (avatar + respiro) descontada do orçamento de texto
 LARGURA_PADRAO = config.valor_bubble("bubble_largura_texto") + LARGURA_AVATAR_AREA  # TETO (doc: MAX_BUBBLE_WIDTH) do widget INTEIRO (balão + avatar) - 380 é o orçamento de texto (era o teto antigo, 2026-09-06), + LARGURA_AVATAR_AREA pra o avatar não tomar espaço que já tinha sido aumentado por causa do wrap desnecessário - o orçamento de texto é configurável desde 2026-11-09 (`bubble_largura_texto`, lido UMA vez na subida do processo: vale ao reiniciar)
 ALTURA_MAXIMA_TEXTO = 200  # doc: "não deixar o bubble ocupar metade da tela" - além disso, trunca + "Ver completo"
+LETRAS_PALAVRA_COMPRIDA = 25  # palavra a partir daqui (link, caminho) pode quebrar no meio
 ALTURA_MINIMA_BUBBLE = 40  # nunca menor que isto, mesmo pra "Olá" - dá espaço pro rodapé respirar
 PADDING_H = 16  # doc, polimento: "padding horizontal: 14 a 18px"
 PADDING_V = 11  # doc, polimento: "padding vertical: 9 a 12px"
@@ -127,6 +129,12 @@ def reduzir_para_miniatura(imagem: QPixmap | None) -> QPixmap | None:
         largura_maxima, ALTURA_MAXIMA_MINIATURA,
         Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation,
     )
+
+
+def _quebravel(texto: str) -> str:
+    """Põe um ponto de quebra invisível a cada letra das palavras compridas (link,
+    caminho): o `TextWordWrap` só quebra entre palavras, e a sobra saía do balão."""
+    return re.sub(rf"\S{{{LETRAS_PALAVRA_COMPRIDA},}}", lambda p: "\u200b".join(p.group()), texto)
 
 
 def _truncar_para_altura(fm: QFontMetrics, texto: str, largura_disponivel: int, altura_maxima: int) -> "tuple[str, bool]":
@@ -515,7 +523,7 @@ class Bubble(_BolhaBase):
             largura_texto = min(largura_texto_maxima, rotulo + (GAP_INDICADOR if rotulo else 0) + LARGURA_ANIMACAO_INDICADOR)
             altura_conteudo = 0
         else:
-            texto, imagem = self.texto_completo, self._imagem
+            texto, imagem = _quebravel(self.texto_completo), self._imagem
             largura_desejada = fm.horizontalAdvance(texto) if texto else 0
             if imagem is not None and not imagem.isNull():
                 # Miniatura sem legenda ainda precisa de uma largura razoável.

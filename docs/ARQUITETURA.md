@@ -216,6 +216,15 @@ evento_settings_requested()` pelo bridge pedindo pro Mascot mostrar o
 próprio modal - a GAIA nunca duplica os campos de configuração, só "vê" o
 modal de lá e aciona.
 
+### Tudo cabe na largura (0.8.1)
+
+`testes/testar_largura.py` abre todas as abas na largura mínima e reprova texto ou
+botão cortado e rolagem para o lado (`testes/largura_qt.py`, cópia do componente
+`largura-qt`). Fileira que pode não caber usa `Fluxo`, de `mascot/qt_widgets.py`.
+O que é pintado com `QPainter` o componente não enxerga, e o teste mede à parte:
+`bubble._quebravel` deixa palavra comprida quebrar no balão (só no texto desenhado) e
+`gesture_wheel.rotulo_na_placa` encurta o rótulo, que sai inteiro no balão do hover.
+
 ## Nível 2 "Voz" do Menu SAO (`mascot/menu_sao.py`, corrigido 2026-09-06)
 
 O item **Voz** deixou de ciclar o modo direto no clique (comportamento

@@ -16,6 +16,18 @@ Versionamento: [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-26
+
+### Corrigido
+
+- **Aba Ações:** na menor largura da janela, as categorias passavam da borda e a tela rolava para o lado. Agora descem para a linha de baixo.
+- **Link comprido no balão:** palavra sem espaços saía pela lateral. Agora quebra dentro do balão.
+- **Roda de ações:** rótulo maior que a placa era cortado nas pontas. Agora termina em reticências, com o nome inteiro ao passar o mouse.
+
+### Interno
+
+- `testes/testar_largura.py` mede as abas das Configurações, o campo de mensagem, os balões e os rótulos da roda, com o componente `largura-qt`.
+
 ## [0.8.0] - 2026-12-26
 
 ### Adicionado

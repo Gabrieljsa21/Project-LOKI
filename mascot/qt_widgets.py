@@ -21,7 +21,7 @@ from PySide6.QtGui import QPainter, QColor, QFont, QFontMetrics, QPainterPath, Q
 from PySide6.QtWidgets import (
     QCheckBox, QDialog, QFrame, QVBoxLayout, QHBoxLayout, QLabel, QComboBox,
     QMessageBox, QPushButton, QLineEdit, QScrollArea, QWidget, QSlider,
-    QStyledItemDelegate, QStyle, QTabWidget,
+    QStyledItemDelegate, QStyle, QTabWidget, QLayout,
 )
 
 from mascot import dica
@@ -40,6 +40,83 @@ FONTE_BASE = "Segoe UI"
 COR_HOVER_ITEM = "#33333a"
 COR_BOLINHA_SWITCH_LIGADO = HIGHLIGHT_COLOR
 COR_BOLINHA_SWITCH_DESLIGADO = TEXT_COLOR
+
+
+ENTRE_LINHAS = 6
+
+
+class Fluxo(QLayout):
+    """Fileira que passa para a linha de baixo o que não cabe na largura (modelo: Flow Layout do Qt). Quando tudo
+    cabe numa linha só, a sobra fica antes do item `direita`, que encosta na borda direita."""
+
+    def __init__(self, espaco: int = 6, direita: int | None = None):
+        super().__init__()
+        self._itens, self._direita = [], direita
+        self.setContentsMargins(0, 0, 0, 0)
+        self.setSpacing(espaco)
+
+    def alinhar_direita(self, indice: int | None) -> None:
+        self._direita = indice
+        self.invalidate()
+
+    def addItem(self, item) -> None:
+        self._itens.append(item)
+
+    def count(self) -> int:
+        return len(self._itens)
+
+    def itemAt(self, i: int):
+        return self._itens[i] if 0 <= i < len(self._itens) else None
+
+    def takeAt(self, i: int):
+        return self._itens.pop(i) if 0 <= i < len(self._itens) else None
+
+    def expandingDirections(self):
+        return Qt.Orientations()
+
+    def hasHeightForWidth(self) -> bool:
+        return True
+
+    def heightForWidth(self, largura: int) -> int:
+        return self._arrumar(QRect(0, 0, largura, 0), False)
+
+    def setGeometry(self, area: QRect) -> None:
+        super().setGeometry(area)
+        self._arrumar(area, True)
+
+    def sizeHint(self) -> QSize:
+        dicas = [i.sizeHint() for i in self._itens if not i.isEmpty()]
+        return QSize(sum(d.width() for d in dicas) + self.spacing() * max(0, len(dicas) - 1),
+                     max((d.height() for d in dicas), default=0))
+
+    def minimumSize(self) -> QSize:
+        minimos = [i.minimumSize() for i in self._itens if not i.isEmpty()]
+        return QSize(max((m.width() for m in minimos), default=0), max((m.height() for m in minimos), default=0))
+
+    def _arrumar(self, area: QRect, aplicar: bool) -> int:
+        linhas, x = [[]], 0
+        for i, item in enumerate(self._itens):
+            if item.isEmpty():                    # escondido não ocupa lugar
+                continue
+            larg = min(item.sizeHint().width(), area.width())
+            if linhas[-1] and x + larg > area.width():
+                linhas.append([])
+                x = 0
+            linhas[-1].append((i, item, x, larg))
+            x += larg + self.spacing()
+        sobra = max(0, area.width() - (x - self.spacing())) if len(linhas) == 1 else 0
+        y = 0
+        if aplicar:                               # área mais alta que o conteúdo: centraliza, como o QHBoxLayout
+            y = max(0, (area.height() - self._arrumar(area, False)) // 2)
+        for linha in linhas:
+            alto = max((item.sizeHint().height() for _i, item, _x, _l in linha), default=0)
+            for i, item, x, larg in linha if aplicar else ():
+                if self._direita is not None and i >= self._direita:
+                    x += sobra
+                h = item.sizeHint().height()
+                item.setGeometry(QRect(area.topLeft() + QPoint(x, y + (alto - h) // 2), QSize(larg, h)))
+            y += alto + ENTRE_LINHAS
+        return max(0, y - ENTRE_LINHAS)
 
 
 def cor_com_alpha(cor_hex, alpha):
