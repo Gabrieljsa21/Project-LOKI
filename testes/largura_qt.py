@@ -1,4 +1,4 @@
-# componente: largura-qt v1
+# componente: largura-qt v2
 """Mede o que uma janela Qt corta na lateral, sobrepõe ou só mostra rolando para o lado (regra "Tudo cabe na largura").
 
 Uso no teste do projeto: `medir(janela)` passa por todas as abas na menor largura que a janela aceita e devolve
@@ -34,6 +34,11 @@ def _limpo(texto: str) -> str:
     if re.search(r"<\w+[^>]*>|&\w+;", texto):
         texto = QTextDocumentFragment.fromHtml(texto).toPlainText()
     return texto.replace("\ufffc", "")
+
+
+def _texto(rotulo: QLabel) -> str:
+    """O que o rótulo desenha: o `text()` do `RotuloQuebravel` (kit-qt) esconde os pontos onde ele quebra linha."""
+    return _limpo(QLabel.text(rotulo)).replace("\u200b", " ")
 
 
 def _no_hover(texto: str, dica: str) -> bool:
@@ -88,7 +93,7 @@ def cortes(janela: QWidget) -> list[str]:
             if isinstance(w, QAbstractItemView):
                 achados += _celulas(w)
         elif isinstance(w, QLabel) and w.text() and not _no_hover(w.text(), w.toolTip()):
-            linhas = _limpo(w.text()).split() if w.wordWrap() else _limpo(w.text()).splitlines()
+            linhas = _texto(w).split() if w.wordWrap() else _texto(w).splitlines()
             maior = max(linhas, key=metricas.horizontalAdvance, default="")
             if metricas.horizontalAdvance(maior) > w.contentsRect().width() + 1:
                 achados.append(f"texto cortado: {maior[:60]!r}")
@@ -96,7 +101,7 @@ def cortes(janela: QWidget) -> list[str]:
                 achados.append(f"última linha cortada: {_limpo(w.text())[:60]!r}")
         elif isinstance(w, QAbstractButton) and w.text() and not _no_hover(w.text(), w.toolTip()):
             maior = max(w.text().replace("&", "").splitlines(), key=metricas.horizontalAdvance, default="")
-            if metricas.horizontalAdvance(maior) > w.width():
+            if metricas.horizontalAdvance(maior) + (6 if len(maior) > 3 else 0) > w.width():   # 3 px de borda por lado
                 achados.append(f"botão cortado: {w.text()[:60]!r}")
         elif isinstance(w, QTabBar) and sum(w.tabRect(i).width() for i in range(w.count())) > w.width() + 1:
             achados.append(f"abas não cabem: {[w.tabText(i) for i in range(w.count())]}")
